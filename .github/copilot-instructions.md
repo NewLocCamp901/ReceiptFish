@@ -1,0 +1,13 @@
+# Copilot Instructions
+
+## Project Guidelines
+- ReceiptFish domain requirements: only two roles (Accountant, Client); clients are grouped by Company as an organizational construct (not a role); multiple accountants may share clients; only accountants can access management settings and billing information.
+- Registration creates an Account from registrant name and firm; AccountId is the tenancy key for associated accountants/users; hosting target is Everleap.com; inbound email processing extracts attachments and subject/body text and maps sender emails to Account and Company.
+
+## Role and Permission Rules
+- Registrant + subscriber becomes Accountant with Administrator permissions.
+- Accountant Administrator can create Accountant/Client users and Companies (R/W/D).
+- Client has R/W on own uploaded images and read-only on other company images.
+- Non-admin Accountant has read-only access to assigned company data.
+- Administrator permissions can be scoped to some companies/clients.
+- Client Administrator has R/W permissions within their company only.

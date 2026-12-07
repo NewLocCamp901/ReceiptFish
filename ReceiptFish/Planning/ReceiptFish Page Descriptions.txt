@@ -1,0 +1,119 @@
+
+Concerning the image files in ReceiptFils\Planning directory that start with numbers. 
+These are image files of how the web app pages should look. 
+I would like to modify the plan to include these image files when building the blazor pages as models for how the pages will look. The image files themselves will not be in the web page itself.
+------ 
+
+--> Page #1 = "1-Landing Page.jpg" is the look of the blazor "home" page. 
+-The "Register Your Firm" button image is an actual button that will direct the user to page #6. 
+-The "See How It Works" button will direct the user to page #2.
+- The "Browse File" and "Uploaded" on the right side of the page are not real buttons but only impages. There are no links or buttons on the right side of the page below the header section.
+- The "Login" link in the right side of the header is an actual link that will take the user to page #8.
+- Everything else on the page is an image or images
+-----
+
+--> Page #2 = "2-See How It Works Options.jpg" is the look of a pop-up form that will have 3 buttons that will take the user to one of three demo pages. 
+- The "Upload an image" button will take them to page #3.
+- The "Send an image by email" button will take them to page #4.
+- The "Text an image" will take them tp page #5.
+- The "Cancel" button will close this pop-up and keep the user on page #1.
+-----
+
+--> Page #3 = "3-How To Upload.jpg" is the approximate look of the demo form that allows users to upload images 1 MB or smaller and make minor modifications (alignment, rotation, cropping) to the uploaded image. Once the image changes are applied, they changed image is displayed in a new frame. This demo page does not store the image or any optional text to any database but only to hidden fields in the form that can be used on the page but will not be saved.
+- There should be an upload box on the forma and a file selection button for selecting a graphic file to upload.
+- The "Account" label on the image should be changed to "Company" and the dropdown list under it should be filled with dummy values "Company A" and "Company Z".
+- The Input box under the "Optional note" label should allow the user to add text that will be associated with the uploaded image, stored in hidden fields on the form.
+- When the demo user hits the "Save" button, the image, the optional text, and the company selected will be added to the grid and put into hidden fields so it will last as long as the page is open.
+- The "Search Your Demo Receipts" on the bottom will allow the user to search for the image name or any optinoal text added and update the grid below with the search results.
+- The Grid along the bottom will have the following columns:  ID, File Name, Description, Size (MB), and the current date.
+- There will be 2 existing rows of data that start on the grid with mock data.
+- When the user uploads and an image and presses the "Save" button, the information about the file will be added to the grid from the hidden fields.
+-----
+
+--> Page #4 = "4-How To Email.jpg" is the approximate look of the demo form that allows users to email an image as an attachment, have it detached and displayed on this page, as well as any text associated with the email be displayed in the "Received Image" section. This data may need to be temporarily stored in a database but if there is a way to display it only for the lifespan of the page, that is fine. Information stored in hidden fields is acceptable.
+- The lage email address displayed will be an email where demo images can be sent and processed. 
+- The "Copy" button copies the email addressed displayed into the clipboard so that the user can paste it in their email app or page.
+- The "Received Image" is the location that displays the image and any text associated with the image.
+- The "Cleaned Image" is the place where the user can used the Telerik Image Editor control to modify the image. 
+- The "Search Your Demo Receipts" on the bottom will allow the user to search for the image name or any optinoal text added and update the grid below with the search results.
+- The Grid along the bottom will have the following columns:  ID, File Name, Description, Size (MB), and the current date.
+- There will be 2 existing rows of data that start on the grid with mock data.
+- When the user uploads and an image and presses the "Save" button, the information about the file will be added to the grid from the hidden fields.
+------
+
+--> Page #5 = "5-How To Text.jpg" is the approximate look of the demo form that allows users to text and image and text to the number on the form pointing to a Twilio account that will detach the image and then the site, using Twilio credentials, will retreive the image and display it in the "Receieved Image" box. Any text assicated with the text will also be displayed under the image box.
+- Data will be store in hidden fields and will be disposed of when the page is closed.
+- The "Clean Image" box holds the image and it can be edited by a Telerik Image Editor in the box below.
+ When the demo user hits the "Save" button, the image, the optional text, and the company selected will be added to the grid and put into hidden fields so it will last as long as the page is open.
+- The "Search Your Demo Receipts" on the bottom will allow the user to search for the image name or any optinoal text added and update the grid below with the search results.
+- The Grid along the bottom will have the following columns:  ID, File Name, Description, Size (MB), and the current date.
+- There will be 2 existing rows of data that start on the grid with mock data.
+- When the user uploads and an image and presses the "Save" button, the information about the file will be added to the grid from the hidden fields.
+-----
+
+--> Page #6 = "6-Register.jpg" is the look of a user that wants to register and then purchase a subscription to ReceiptFish. 
+- This user will be assigned an "Accountant" role with "Adminstrator" rights. 
+- Keep the "Choose a Subscription" section and the three sections uder it as placeholders until a payment plan is established. 
+- The "Continue to Checkout" button will save the data entered by the user to the SQL Server database with a TBD status that indicates that the intial data is collected. The user will then be taken to page #7.
+- The "Cancel" button will take them back to Page #1 and will not save any data.
+-----
+
+--> Page #7 = "7-Checkout.jpg" is the approximate look of a page that collects payment information for purchasing a subscription to ReceiptFish. 
+- The Billing address information collected in page #6 will automatically be displayed on this page.
+- Pressing the "Cancel" button will take them back to Page #6 and no payment information will be processes.
+- Pressing the "Complete Purchase" button will process the payment information with the subscription information through a to be established Stripe process.
+- If the payment is successful, a pop-up form will display with congradulations and summary of the plan and the payment terms.
+- If the payment fails, a warning pop-up form displays with relevant rejection information.
+-----
+
+--> Page #8 = "8-Checkout.jpg" is the look of the login page when anyone follows the "Login" link.
+- Pressing the "Login" button will do a validation check on the Email address and Password information.
+- If the login is successful, the user will be taken to page #9.
+- If the login fails, a red warning message will display with "Invalid email address or password"
+- If the user clicks the "Forgot password" it will take them to a yet to be determined pages for processing forgotten passwords.
+- If the users presses the "Register" link it takes them to page #6.
+------
+
+--> Page #9 = "9-Dashboard-UploadTab.jpg" is the image for the "Upload" tab of the Dashboad page.
+- The default tab for the Dashboard page is "Upload". The other tabs can be clicked if they are visible.
+- For an Accountant role, all of the tabs are visible:  Upload, Search & Edit, Reports, Companies, Users.
+- For a Client only Upload, Search & Edit, and Reports will be visible.
+- For a Client, the "Select Company" dropdown will display their company (if they have one assigned) and it will be unchangeable. They "Add Company" button will not be visiable either.
+- Any files drop in the upload zone smaller than 5 MB or any file selected by using the "Browse Files" button smaller than 5 MB will be processed by the to-be-desined upload process to the BackBlaze file system. The information about the image file uploaded (name, size, selected company, optional notes, any BackBlaze identifying data) will be save to the appropriate SQL Server table(s).
+- Any data entered into the "Optional Notes" section will be saved also, as noted above.
+- After a file is successful upload, the name, size, company and upload date time will show in the section wit the "Images received by email or text will appear here" section.
+- Any images sent to the email address or text to the number displayed will be displayed after they are process by the to-be-created email file processing system or the to-be-created Twilio text processing system.
+- The "Copy" button will copy the email address displayed to the user clipboad for their use.
+- The "Account Settings" link in the upper right will take the user to the to-be-created "Account Settings" page.
+- The "Log Out" button or link will remove the login status of the current user and return the user to page #1.
+-----
+
+--> Page #10 = "10-Dashboard-SearchEdit.jpg" is the image for the "Search & Edit" tab of the Dashboad page.
+- The left frame of the lower page will allow the user to seach for an uploaded file but entering any part of the file name, the name of the Company, or any part of the note. The search text is above and the search results are in the grid below. The default view will show all images with a scrollbar allowing them to view the entire list.
+- When a row is selected in the search results grid, the image itself, the company name, and any notes associated with the image will appear in the right frame.
+- The image loaded can be edited by the Telerik Blazor UI component.
+- When the "Save" button, any changes made to the image or to the notes are saved. The text data and image metadata is saved to SQL, the changed image is save to the BackBlaze system.
+- The "Account Settings" and "Log out" are the same as page #9.
+-----
+
+--> Page #11 = "11-Dashboard-Reports.jpg" is the image for the "Reports" tab of the Dashboad page.
+- This page will show a summary of transactions. For an Accountant it will give a count for user activity associated with a Company. For a Client, it will show their user activity and a summary for any other company and clients that they have read permissions for.
+- The "Account Settings" and "Log out" are the same as page #9.
+------
+
+--> Page #12 = "12-Dashboard-Companies.jpg" is the image for the "Compaies" tab of the Dashboad page.
+- The left frame of the lower page allows the Accountant to add another Company and view existing companies.
+- This tab is only visible for Accountants.
+- The "Add New Company" button clears the right frame and allows the Accountant to add a new Company and add notes associated with that company.
+- Below the "Add New Company" button there is a list of companies that already exist. These are selectable and when they are selected, the right frame will be filled with the companty information.
+- The "Save" button will either add a new company, if the "Add New Company" was just pressed, or it will update a company that was selected for viewing. If the "Add New Company" was pressed then the "Company Name" and "Notes" data will be inserted into SQL Server. If an existing Company was selected from the list of existing companies, any data changed will be updated after the "Save" button is pressed.
+- The "Account Settings" and "Log out" are the same as page #9.
+------
+
+--> Page #13 = "13-Dashboard-Users.jpg" is the image for the "Users" tab of the Dashboad page.
+- This tab is only visible to Accountant users
+- The "Select Company" dropdown will be filled with all Companies that the Accountant has rights to view or edit.
+- When the "Select Company" dropdown selects a company, the grid on the right will be filled with Clients for the selected company.
+- If the "Save User" button is pressed, and the "Add New User" button has put this page in a "New User" state then the user information (Company, User Name, Email Address, Text Number) are inserted into SQL Server. If the  "Save User" button is selected and a previous user was selected and the data was changed, the data is updated in SQL Server.
+- The "Account Settings" and "Log out" are the same as page #9.
+------

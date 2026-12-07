@@ -1,0 +1,48 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test output
+[Tt]est[Rr]esult*/
+[Bb]enchmark[Dd]ot[Nn]et.Artifacts/
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+.nuget/
+
+# Local tools/artifacts
+artifacts/
+*.cache
+*.pdb
+
+# ReSharper / Rider
+_ReSharper*/
+*.DotSettings.user
+.idea/
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment/local secrets
+.env
+.env.*
+secrets.json
+appsettings.*.local.json
+
+# Keep planning assets tracked
+!ReceiptFish/Planning/*.md
+!ReceiptFish/Planning/*.txt
+!ReceiptFish/Planning/*.jpg

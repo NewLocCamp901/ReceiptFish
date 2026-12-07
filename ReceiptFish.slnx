@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ReceiptFish.Application/ReceiptFish.Application.csproj" />
+  <Project Path="ReceiptFish.Core/ReceiptFish.Core.csproj" />
+  <Project Path="ReceiptFish.Infrastructure/ReceiptFish.Infrastructure.csproj" />
+  <Project Path="ReceiptFish.Tests/ReceiptFish.Tests.csproj" />
+  <Project Path="ReceiptFish/ReceiptFish.csproj" />
+</Solution>

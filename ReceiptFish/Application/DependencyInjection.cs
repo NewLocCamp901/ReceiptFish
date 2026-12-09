@@ -1,4 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using ReceiptFish.Web.Application.Companies;
+using ReceiptFish.Web.Application.Onboarding;
+using ReceiptFish.Web.Application.Users;
+using ReceiptFish.Web.Application.Uploads;
 
 namespace ReceiptFish.Web.Application;
 
@@ -6,6 +10,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddScoped<IOnboardingService, OnboardingService>();
+        services.AddScoped<ICompaniesService, CompaniesService>();
+        services.AddScoped<IUsersService, UsersService>();
+        services.AddScoped<IUploadsService, UploadsService>();
+
         return services;
     }
 }

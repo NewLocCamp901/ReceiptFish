@@ -1,0 +1,51 @@
+@HostAddress = http://localhost:5175
+@ContentType = application/json
+@RegistrationDraftId = 1
+@SubscriptionCheckoutAttemptId = 1
+
+### Create registration draft
+POST {{HostAddress}}/api/onboarding/registration-drafts
+Content-Type: {{ContentType}}
+
+{
+  "email": "registrant@receiptfish.local",
+  "registrantName": "Receipt Registrant",
+  "firmName": "Receipt Firm",
+  "phoneNumber": "555-0101",
+  "billingAddressJson": "{\"line1\":\"123 Main\",\"city\":\"Seattle\",\"state\":\"WA\",\"postalCode\":\"98101\"}",
+  "selectedSubscriptionPlaceholder": "Starter",
+  "status": "CheckoutPending"
+}
+
+### Get registration draft
+GET {{HostAddress}}/api/onboarding/registration-drafts/{{RegistrationDraftId}}
+
+### Mark registration draft checkout pending
+POST {{HostAddress}}/api/onboarding/registration-drafts/{{RegistrationDraftId}}/checkout-pending
+
+### Create subscription checkout attempt
+POST {{HostAddress}}/api/onboarding/subscription-checkout-attempts
+Content-Type: {{ContentType}}
+
+{
+  "registrationDraftId": {{RegistrationDraftId}},
+  "paymentProcessor": "Stripe",
+  "processorSessionId": "sess_test_123",
+  "processorPaymentIntentId": "pi_test_123",
+  "amount": 29.99,
+  "currency": "USD",
+  "status": "Initiated",
+  "failureReason": null
+}
+
+### Get registration draft checkout attempts
+GET {{HostAddress}}/api/onboarding/registration-drafts/{{RegistrationDraftId}}/checkout-attempts
+
+### Process payment result (success/idempotent)
+POST {{HostAddress}}/api/onboarding/subscription-checkout-attempts/{{SubscriptionCheckoutAttemptId}}/payment-result
+Content-Type: {{ContentType}}
+
+{
+  "paymentStatus": "Succeeded",
+  "failureReason": null
+}

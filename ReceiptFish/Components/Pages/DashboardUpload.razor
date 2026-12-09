@@ -1,0 +1,161 @@
+@page "/dashboard/upload"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using ReceiptFish.Web.Application.Uploads
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUploadsService UploadsService
+
+<PageTitle>Dashboard Upload</PageTitle>
+
+<h1>Upload</h1>
+
+<nav>
+    <a href="/dashboard/upload">Upload</a>
+    <span> | </span>
+    <a href="/dashboard/search-edit">Search &amp; Edit</a>
+    <span> | </span>
+    <a href="/dashboard/reports">Reports</a>
+</nav>
+
+<div>
+    <label>Company ID</label>
+    <InputNumber @bind-Value="companyId" />
+</div>
+
+<div>
+    <label>Notes</label>
+    <InputTextArea @bind-Value="notes" />
+</div>
+
+<div>
+    <InputFile OnChange="UploadAsync" accept=".pdf,.jpg,.jpeg,.png,.docx" />
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p>@message</p>
+}
+
+<table>
+    <thead>
+        <tr>
+            <th>File</th>
+            <th>Type</th>
+            <th>Size (MB)</th>
+            <th>Points</th>
+            <th>Uploaded</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var upload in uploads)
+        {
+            <tr>
+                <td>@upload.FileName</td>
+                <td>@upload.ContentType</td>
+                <td>@((upload.FileSizeBytes / 1048576d).ToString("0.##"))</td>
+                <td>@upload.UploadPoints</td>
+                <td>@upload.UploadedUtc.ToLocalTime().ToString("g")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private long companyId;
+    private long accountId;
+    private string? actorId;
+    private string notes = string.Empty;
+    private string message = string.Empty;
+    private readonly List<UploadSummary> uploads = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var principal = state.User;
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var accountClaim = principal.FindFirstValue("account_id")
+            ?? principal.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId))
+        {
+            message = "The authenticated user does not have a valid account claim.";
+            return;
+        }
+
+        await LoadUploadsAsync();
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        message = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        if (companyId <= 0)
+        {
+            message = "Enter a valid company ID.";
+            return;
+        }
+
+        var file = args.File;
+
+        try
+        {
+            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+
+            var intent = await UploadsService.CreateUploadIntentAsync(new CreateUploadIntentRequest(
+                accountId,
+                companyId,
+                actorId,
+                file.Name,
+                file.ContentType,
+                file.Size,
+                notes));
+
+            var result = await UploadsService.FinalizeUploadAsync(new FinalizeUploadRequest(
+                accountId,
+                companyId,
+                actorId,
+                file.Name,
+                file.ContentType,
+                file.Size,
+                intent.ObjectKey,
+                notes));
+
+            if (result is not null)
+            {
+                message = $"Uploaded {result.FileName} ({result.UploadPoints} point(s)).";
+                await LoadUploadsAsync();
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            message = ex.Message;
+        }
+    }
+
+    private async Task LoadUploadsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId) || accountId <= 0)
+        {
+            return;
+        }
+
+        var items = await UploadsService.ListRecentUploadsAsync(
+            accountId,
+            companyId > 0 ? companyId : null,
+            actorId);
+
+        uploads.Clear();
+        uploads.AddRange(items);
+    }
+}

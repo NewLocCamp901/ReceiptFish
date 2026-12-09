@@ -7,6 +7,7 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <AssemblyName>ReceiptFish.Web</AssemblyName>
     <RootNamespace>ReceiptFish.Web</RootNamespace>
+    <UserSecretsId>a6247c33-eadd-445b-924e-81b0a8333c5f</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

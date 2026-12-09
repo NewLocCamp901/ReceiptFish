@@ -1,74 +1,347 @@
-# ReceiptFish Planning Activity Log
+# ReceiptFish Planning and Implementation Activity Log
 
 ## Scope
-This log records planning/documentation activity only. No application/page/API/database code implementation was performed as part of this logging request.
+This log now includes both planning activity and implementation activity completed in the current workspace session.
 
 ## Session Summary
 
-### 1) Architecture and project-structure planning
-- Discussed clean architecture target for .NET 10 Blazor + Web API + SQL Server.
-- Captured desired project structure:
-  - `ReceiptFish.Web`
-  - `ReceiptFish.Core`
-  - `ReceiptFish.Application`
-  - `ReceiptFish.Infrastructure`
-  - `ReceiptFish.Tests`
+### 1) Planning and architecture alignment
+- Confirmed clean architecture direction for .NET 10 Blazor + Web API + SQL Server.
+- Finalized planning artifacts:
+  - `Initial-plan.md`
+  - `Database-Design.md`
+  - `Page-Implementation-Plan.md`
+- Added deployment planning note for production secret handling:
+  - `ConnectionStrings__DefaultConnection` in host environment settings.
 
-### 2) Initial plan updates (`Initial-plan.md`)
-- Added/confirmed technical decisions:
-  - SQL Server + EF Core
-  - Backblaze B2 for binary file storage
-  - SQL Server for image metadata and searchable text
-  - Short-lived signed URLs for upload/download
-  - `IFileStorageService` abstraction
-  - Everleap hosting target
-  - Inbound email ingestion model (attachments + subject/body mapping)
-  - Telerik Blazor Image Editor for Accountant image editing
-- Added role/permission model details:
-  - Only two roles: Accountant, Client
-  - Company is organizational grouping (not a role)
-  - Shared clients across multiple accountants
-  - Registrant/subscriber becomes Accountant + Administrator
-  - Scoped administrator permissions by company/client
-  - Accountant-only access to management settings and billing
-  - Client RW on own uploads, RO on other company images
+### 2) Secrets and environment setup
+- Confirmed `dotnet user-secrets` usage against explicit project path.
+- Added/verified `UserSecretsId` usage in web project.
+- Clarified production secret guidance (environment variables, not committed appsettings secrets).
 
-### 3) Database planning file creation and updates (`Database-Design.md`)
-- Created dedicated database planning document.
-- Added/expanded tables and schema planning for:
-  - tenancy (`AccountId`) and role model
-  - company/grouping and access mappings
-  - images + metadata + access rules
-  - inbound email mappings/messages/attachments
-  - upload points and settings
-- Extended planning for page workflow support:
-  - registration draft + checkout attempt persistence
-  - SMS intake entities
-  - image revision tracking
-  - sender mapping by email/phone
-  - indexes, constraints, migration sequencing
+### 3) Database phased execution tracking
+- Created and maintained: `Planning/Database-Implementation-Phases.md`.
+- Executed phased implementation with checkpoints (build, migrations, update, replay).
+- Updated `Planning/Deployment-plan.md` with bootstrap and migration runbook steps.
 
-### 4) Page planning (`Page-Implementation-Plan.md`)
-- Created page-by-page plan (Pages 1–13) from `ReceiptFish Page Descriptions.txt`.
-- Documented routing intent, actions, role-based visibility, and workflow expectations.
-- Specified that numbered JPG files in `Planning` are visual references only, not runtime assets.
-- Added planned API surface and testing additions tied to page workflows.
+### 4) Build/Tooling remediation completed
+- Fixed application DI compilation issue by adding:
+  - `Microsoft.Extensions.DependencyInjection.Abstractions` to `ReceiptFish.Application`.
+- Fixed infrastructure auth extension availability by adding:
+  - `FrameworkReference Include="Microsoft.AspNetCore.App"` to `ReceiptFish.Infrastructure`.
+- Created local tool manifest and installed:
+  - `dotnet-ef` version `10.0.0`.
 
-### 5) Cross-document alignment
-- Synchronized terminology across planning documents:
-  - `Account`, `AccountId`, `Company`
-  - role and scoped-admin semantics
-  - Backblaze/SQL responsibilities
-  - intake channels (web upload, email, SMS)
+### 5) EF Core schema implementation completed (Phases 1–5)
+Implemented entities, enums, configurations, DbSets, and migrations in `ReceiptFish` web project infrastructure:
 
-## Files Involved
-- `ReceiptFish/Planning/Initial-plan.md`
-- `ReceiptFish/Planning/Database-Design.md`
-- `ReceiptFish/Planning/Page-Implementation-Plan.md`
-- `ReceiptFish/Planning/ReceiptFish Page Descriptions.txt`
+- **Phase 1 (Foundation)**
+  - `Accounts`, `Companies`, `ApplicationUser` extension fields.
+  - Migration: `AddFoundationAccountsCompaniesAndUserFields`.
 
-## Explicit Non-Implementation Note
-- No Blazor page coding was implemented.
-- No API endpoint coding was implemented.
-- No EF entity/migration code was implemented.
-- No deployment actions were performed.
+- **Phase 2 (Onboarding/Billing intake)**
+  - `RegistrationDrafts`, `SubscriptionCheckoutAttempts`.
+  - Migration: `AddOnboardingAndCheckoutIntake`.
+
+- **Phase 3 (Access/Permissions)**
+  - `ClientCompanyMembership`, `AccountantClientAccess`, `UserPermissionScopes`.
+  - Added scope check constraint/indexes.
+  - Migration: `AddPermissionAndAccessTables`.
+
+- **Phase 4 (Files and intake pipeline)**
+  - `Images`, `ImageRevisions`, `ImageAccessRules`, `RegisteredSenderMappings`.
+  - `InboundEmailMessages/Attachments`, `InboundSmsMessages/Attachments`.
+  - Migration: `AddImageAndInboundIntakeTables`.
+
+- **Phase 5 (Support tables)**
+  - `UploadPointsMonthly`, `Settings`.
+  - Migration: `AddSupportTablesSettingsAndUploadPoints`.
+
+### 6) Bootstrap seeding implementation completed (Phase 6)
+Added startup seeding scaffold in web infrastructure:
+- `Infrastructure/Bootstrap/BootstrapAdminOptions.cs`
+- `Infrastructure/Bootstrap/BootstrapAdminHostedService.cs`
+- DI wiring in `Infrastructure/DependencyInjection.cs`.
+- Added disabled-by-default `BootstrapAdmin` section in:
+  - `appsettings.json`
+  - `appsettings.Development.json`
+- Verified runtime behavior:
+  - Seed executes when enabled and no accountant exists.
+  - Seed skips when accountant already exists.
+
+### 7) Hardening and migration replay completed (Phase 7)
+- Replayed migration chain on clean temporary database (`ReceiptFishReplayDb`).
+- Verified migration history consistency.
+- Confirmed successful project builds after replay.
+- Documented production-safe bootstrap usage in deployment plan.
+
+### 8) API/use-case implementation completed (next phase after DB plan)
+Added onboarding application service and API endpoints:
+
+- **Application service layer**
+  - `Application/Onboarding/IOnboardingService.cs`
+  - `Application/Onboarding/OnboardingService.cs`
+  - `CreateRegistrationDraftRequest`
+  - `CreateSubscriptionCheckoutAttemptRequest`
+  - Registered in `Application/DependencyInjection.cs`.
+  - Extended `Application/Abstractions/IApplicationDbContext.cs` with onboarding DbSets.
+
+- **Web API endpoints**
+  - `Controllers/OnboardingController.cs`
+  - Endpoints:
+    - `POST /api/onboarding/registration-drafts`
+    - `POST /api/onboarding/subscription-checkout-attempts`
+  - Included request/response DTOs, response metadata, and not-found handling.
+
+- **HTTP test file**
+  - Added `Onboarding.http` with runnable requests.
+
+### 9) Test baseline and coverage updates
+- Fixed test compilation baseline (`xUnit` usage/import).
+- Added/updated smoke tests in `ArchitectureSmokeTests.cs`.
+- Added SQL Server provider integration tests:
+  - `SqlServerIntegrationTests.cs` covering key check/unique/FK behaviors.
+- Added onboarding application service tests:
+  - `OnboardingServiceTests.cs`.
+- Added onboarding controller tests:
+  - `OnboardingControllerTests.cs`.
+- Verified all newly added targeted tests pass during execution.
+
+## Key Files Updated/Created (high level)
+- Planning:
+  - `Planning/Database-Implementation-Phases.md`
+  - `Planning/Deployment-plan.md`
+  - `Planning/Activity-Log.md` (this file)
+- Web app infrastructure/database:
+  - `Infrastructure/Persistence/*` (entities/configs/enums)
+  - `Infrastructure/Identity/ApplicationUser.cs`
+  - `Infrastructure/Persistence/AppDbContext.cs`
+  - `Migrations/*`
+- Bootstrap:
+  - `Infrastructure/Bootstrap/BootstrapAdminOptions.cs`
+  - `Infrastructure/Bootstrap/BootstrapAdminHostedService.cs`
+- Application:
+  - `Application/Onboarding/*`
+  - `Application/Abstractions/IApplicationDbContext.cs`
+  - `Application/DependencyInjection.cs`
+- API:
+  - `Controllers/OnboardingController.cs`
+  - `Onboarding.http`
+- Tests:
+  - `ReceiptFish.Tests/ArchitectureSmokeTests.cs`
+  - `ReceiptFish.Tests/SqlServerIntegrationTests.cs`
+  - `ReceiptFish.Tests/OnboardingServiceTests.cs`
+  - `ReceiptFish.Tests/OnboardingControllerTests.cs`
+
+## Current State
+- Database plan phases 1–7 are implemented and checkpoint-validated.
+- Bootstrap seeding scaffold is implemented and disabled by default.
+- Onboarding service + API endpoints are implemented with passing targeted tests.
+- Planning docs and deployment runbook have been updated to reflect implementation and operational steps.
+
+## Resume Point
+- Last completed implementation step: onboarding API + service + tests, including HTTP request file (`Onboarding.http`).
+- Last completed validation step:
+  - solution/project builds succeeded after changes;
+  - targeted test suites passed for:
+    - `ArchitectureSmokeTests`
+    - `SqlServerIntegrationTests`
+    - `OnboardingServiceTests`
+    - `OnboardingControllerTests`.
+- Effective stop point: implementation is ready to proceed from onboarding into next functional module work.
+
+## 10) Onboarding read/query and status transition implementation completed
+Extended onboarding vertical beyond create-only flows:
+
+- **Application service layer**
+  - Extended `IOnboardingService` and `OnboardingService` with:
+    - registration draft read/query method,
+    - checkout attempts read/query method,
+    - checkout-pending status transition method.
+- **Web API endpoints**
+  - Added to `Controllers/OnboardingController.cs`:
+    - `GET /api/onboarding/registration-drafts/{id}`
+    - `GET /api/onboarding/registration-drafts/{id}/checkout-attempts`
+    - `POST /api/onboarding/registration-drafts/{id}/checkout-pending`
+  - Added response DTOs and not-found handling for new endpoints.
+- **HTTP test file**
+  - Updated `Onboarding.http` with runnable requests for the new GET and checkout-pending endpoints.
+- **Tests**
+  - Expanded `OnboardingServiceTests.cs` for query and transition behaviors.
+  - Expanded `OnboardingControllerTests.cs` for new endpoint behaviors.
+  - Added SQL Server provider onboarding workflow integration test in `SqlServerIntegrationTests.cs`.
+
+## 11) Companies management API and tests implementation completed
+Implemented the next dashboard domain vertical for company management:
+
+- **Application service layer**
+  - Added `Application/Companies/*` with:
+    - `ICompaniesService`
+    - `CompaniesService`
+    - `CreateCompanyRequest`
+    - `UpdateCompanyRequest`
+  - Added account-scoped list/create/update methods and DTO projections.
+- **Abstractions and DI**
+  - Extended `Application/Abstractions/IApplicationDbContext.cs` with `Accounts` and `Companies` DbSets.
+  - Registered `ICompaniesService` in `Application/DependencyInjection.cs`.
+- **Web API endpoints**
+  - Added `Controllers/CompaniesController.cs` endpoints:
+    - `GET /api/companies?accountId={accountId}`
+    - `POST /api/companies`
+    - `PUT /api/companies/{companyId}`
+  - Included request/response DTOs and not-found handling.
+- **Tests**
+  - Added `ReceiptFish.Tests/CompaniesServiceTests.cs`.
+  - Added `ReceiptFish.Tests/CompaniesControllerTests.cs`.
+  - Added SQL Server provider workflow integration coverage in `SqlServerIntegrationTests.cs` for companies list/create/update.
+
+## 12) Users management API and tests implementation completed
+Implemented dashboard users API vertical for client user management:
+
+- **Application service layer**
+  - Added `Application/Users/*` with:
+    - `IUsersService`
+    - `UsersService`
+    - `CreateClientUserRequest`
+    - `UpdateClientUserRequest`
+  - Implemented company-scoped client listing plus create/update profile and company assignment flows.
+- **Abstractions and DI**
+  - Extended `Application/Abstractions/IApplicationDbContext.cs` with `Users` and `ClientCompanyMemberships` DbSets.
+  - Updated `Infrastructure/Persistence/AppDbContext.cs` to expose `Users` for application abstraction usage.
+  - Registered `IUsersService` in `Application/DependencyInjection.cs`.
+- **Web API endpoints**
+  - Added `Controllers/UsersController.cs` endpoints:
+    - `GET /api/users?accountId={accountId}&companyId={companyId}`
+    - `POST /api/users`
+    - `PUT /api/users/{userId}`
+  - Included request/response DTOs and not-found handling.
+- **Tests**
+  - Added `ReceiptFish.Tests/UsersServiceTests.cs`.
+  - Added `ReceiptFish.Tests/UsersControllerTests.cs`.
+  - Added SQL Server provider workflow integration coverage in `SqlServerIntegrationTests.cs` for users list/create/update with company reassignment.
+
+## 13) Scoped authorization checks for companies/users APIs implemented
+Added scoped permission enforcement to account management API verticals:
+
+- **Service contract updates**
+  - Added actor context (`ActorUserId`) to companies/users service contracts and request models.
+  - Extended `IApplicationDbContext` with `UserPermissionScopes` for service-level authorization decisions.
+- **Application service authorization enforcement**
+  - Updated `CompaniesService` to:
+    - validate actor is an Accountant in-account,
+    - require company read scope (or admin scope) for list,
+    - require admin scope for create,
+    - require write scope (or admin scope) for update.
+  - Updated `UsersService` to:
+    - validate actor is an Accountant in-account,
+    - require company read scope for list,
+    - require company write scope for create/update.
+  - Unauthorized actions now throw `UnauthorizedAccessException`.
+- **Controller behavior updates**
+  - Updated `CompaniesController` and `UsersController` to accept actor context and map authorization failures to `403 Forbidden` responses.
+  - Preserved existing not-found behavior for missing account/company/user resources.
+- **Tests**
+  - Updated service tests and controller tests for authorization-aware signatures and forbidden paths.
+  - Updated SQL Server provider integration tests to seed accountant actors + permission scopes and validate authorization-aware workflows.
+
+## 14) Onboarding payment-result completion provisioning implemented
+Implemented onboarding completion flow driven by checkout payment-result callbacks:
+
+- **Application service layer**
+  - Extended onboarding contract with `ProcessCheckoutPaymentResultAsync`.
+  - Added payment-result request/response models for completion output (`account`, `admin user`, `default company`, replay signal).
+  - Implemented payment-result workflow in `OnboardingService`:
+    - resolve checkout attempt + registration draft,
+    - persist payment result status and failure reason,
+    - on `Succeeded`, mark draft `Completed` and provision:
+      - `Account`
+      - admin `Accountant` user
+      - default company (`{FirmName} - Primary`)
+    - enforce idempotent success replay by reusing existing provisioned artifacts.
+- **Web API endpoints**
+  - Added `POST /api/onboarding/subscription-checkout-attempts/{id}/payment-result` to `OnboardingController`.
+  - Added payment-result request/response DTOs and not-found handling.
+- **HTTP test file**
+  - Updated `Onboarding.http` with runnable payment-result request.
+- **Tests**
+  - Expanded `OnboardingServiceTests.cs` for payment-result missing/success/idempotent/failure scenarios.
+  - Expanded `OnboardingControllerTests.cs` for payment-result endpoint behavior.
+  - Added SQL Server provider integration test for payment-result provisioning idempotency.
+
+## 15) Principal-based actor resolution completed for companies/users APIs
+Replaced transitional client-supplied actor fields with authenticated principal resolution:
+
+- **Controller updates**
+  - Updated `CompaniesController` and `UsersController` to resolve actor id from `ClaimTypes.NameIdentifier`.
+  - Removed actor-id request/query inputs from companies/users API contracts.
+  - Added `403 Forbidden` behavior when actor claim is missing or unauthorized.
+- **Application contract updates**
+  - Updated companies/users service signatures and request models to use actor context passed from controller principal resolution.
+- **Tests**
+  - Updated controller tests to inject authenticated claims principals.
+  - Updated service and integration tests to align with revised signatures.
+
+## 16) Onboarding payment-result scoped authorization hardening completed
+Added tenant boundary and ownership checks to onboarding completion flow:
+
+- **Application service authorization enforcement**
+  - Extended `ProcessCheckoutPaymentResultRequest` with actor context.
+  - Updated `OnboardingService` to:
+    - validate actor exists, is active, and is `Accountant`,
+    - enforce tenant boundary when a target account already exists,
+    - enforce draft ownership (actor email matches draft email) for unprovisioned tenant flows.
+- **Controller behavior updates**
+  - Updated `OnboardingController` payment-result endpoint to resolve actor id from principal.
+  - Mapped authorization failures to `403 Forbidden`.
+  - Added safe handling when principal/claim is missing.
+- **Tests**
+  - Expanded `OnboardingControllerTests` with forbidden-path coverage (unauthorized actor and missing-claim scenarios).
+  - Expanded `OnboardingServiceTests` with ownership and cross-tenant authorization cases.
+  - Expanded `SqlServerIntegrationTests` with onboarding cross-tenant boundary coverage and actor-aware idempotent provisioning expectations.
+
+## 17) Identity/auth module hardening completed
+Implemented plan-aligned authentication and role policy enforcement:
+
+- **Identity claims**
+  - Added `ApplicationUserClaimsPrincipalFactory` with role, account, display-name, and active-status claims.
+- **Authorization policies**
+  - Registered `AccountantOnly`, `ClientOnly`, and `Management` policies.
+  - Configured role enforcement against the custom `RoleType` claim.
+- **Web API auth surface**
+  - Added `POST /api/auth/login` with active-user validation and lockout-on-failure.
+  - Added authorized `POST /api/auth/logout`.
+  - Added non-disclosing `POST /api/auth/password-reset-start` with reset-token generation for active users.
+- **Protected API alignment**
+  - Added Accountant management policy to companies and users APIs.
+  - Added Accountant policy to onboarding payment-result completion.
+
+## 18) Dashboard upload vertical implemented
+Implemented the next dashboard functional vertical:
+
+- **Application upload contracts**
+  - Added `IUploadsService`, upload intent/finalize/list models, and `IFileStorageService`.
+  - Added upload 5 MB and supported MIME-type validation.
+  - Added Accountant company-scope and assigned-client company authorization.
+  - Added idempotent image finalization and monthly upload-point accumulation.
+- **Storage/API seam**
+  - Added local development storage implementation and short-lived intent response.
+  - Added authenticated `POST /api/uploads/intents`, `POST /api/uploads/finalize`, and `GET /api/uploads` endpoints.
+- **Blazor page**
+  - Added authorized Interactive Server `/dashboard/upload` page.
+  - Added file selection, company/notes inputs, upload status, and recent uploads grid.
+- **Tests**
+  - Added `UploadsServiceTests` for validation, permissions, persistence, points, and idempotency.
+  - Added `UploadsControllerTests` for principal and forbidden behavior.
+
+## Resume Point
+- Last completed implementation step:
+  - Dashboard upload vertical and supporting API/storage seam.
+- Last completed validation step:
+  - Workspace build succeeded.
+  - Upload service/controller suites passed: 11/11.
+
+## Next Action (for new session)
+1. Implement dashboard search/edit vertical with authorized image search and metadata update.
+2. Add edited-image upload intent/finalization and `ImageRevision` persistence.
+3. Integrate role-aware `/dashboard/search-edit` Blazor page.
+4. Add 5 MB/search/permission integration coverage.

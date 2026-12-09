@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ReceiptFish.Web.Application.Companies;
 using ReceiptFish.Web.Application.Onboarding;
+using ReceiptFish.Web.Application.SearchEdit;
 using ReceiptFish.Web.Application.Users;
 using ReceiptFish.Web.Application.Uploads;
 
@@ -14,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<ICompaniesService, CompaniesService>();
         services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<IUploadsService, UploadsService>();
+        services.AddScoped<ISearchEditService, SearchEditService>();
 
         return services;
     }

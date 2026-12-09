@@ -11,3 +11,6 @@
 - Non-admin Accountant has read-only access to assigned company data.
 - Administrator permissions can be scoped to some companies/clients.
 - Client Administrator has R/W permissions within their company only.
+
+## Implementation Guidelines
+- Log progress continuously during implementation work, keep track of completed steps, and always state the next step.

@@ -1,0 +1,247 @@
+@page "/dashboard/search-edit"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using ReceiptFish.Web.Application.SearchEdit
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ISearchEditService SearchEditService
+
+<PageTitle>Dashboard Search & Edit</PageTitle>
+
+<h1>Search &amp; Edit</h1>
+
+<nav>
+    <a href="/dashboard/upload">Upload</a>
+    <span> | </span>
+    <a href="/dashboard/search-edit">Search &amp; Edit</a>
+    <span> | </span>
+    <a href="/dashboard/reports">Reports</a>
+</nav>
+
+<p>Role: @(isAccountant ? "Accountant" : "Client")</p>
+
+<div>
+    <label>Company ID</label>
+    <InputNumber @bind-Value="companyId" />
+</div>
+
+<div>
+    <label>Search text (file/company/notes)</label>
+    <InputText @bind-Value="query" />
+    <button @onclick="SearchAsync">Search</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p>@message</p>
+}
+
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Company</th>
+            <th>File</th>
+            <th>Type</th>
+            <th>Updated</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var image in images)
+        {
+            <tr>
+                <td>@image.ImageId</td>
+                <td>@image.CompanyName (@image.CompanyId)</td>
+                <td>@image.FileName</td>
+                <td>@image.ContentType</td>
+                <td>@image.UpdatedUtc.ToLocalTime().ToString("g")</td>
+                <td><button @onclick="() => SelectImage(image)">Select</button></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (selectedImage is not null)
+{
+    <h2>Selected Image @selectedImage.ImageId</h2>
+
+    <div>
+        <label>Notes</label>
+        <InputTextArea @bind-Value="editNotes" />
+    </div>
+
+    <div>
+        <label>Metadata JSON</label>
+        <InputTextArea @bind-Value="metadataJson" />
+    </div>
+
+    <button @onclick="SaveMetadataAsync">Save Metadata</button>
+
+    <h3>Upload Edited File</h3>
+    <div>
+        <label>Revision notes</label>
+        <InputTextArea @bind-Value="revisionNotes" />
+    </div>
+    <InputFile OnChange="FinalizeEditedFileAsync" accept=".pdf,.jpg,.jpeg,.png,.docx" />
+}
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private bool isAccountant;
+    private long companyId;
+    private string query = string.Empty;
+    private string message = string.Empty;
+    private string editNotes = string.Empty;
+    private string metadataJson = "{}";
+    private string revisionNotes = string.Empty;
+    private SearchImageSummary? selectedImage;
+    private readonly List<SearchImageSummary> images = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var principal = state.User;
+
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        isAccountant = principal.IsInRole("Accountant");
+
+        var accountClaim = principal.FindFirstValue("account_id")
+            ?? principal.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId))
+        {
+            message = "The authenticated user does not have a valid account claim.";
+            return;
+        }
+
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        try
+        {
+            var results = await SearchEditService.SearchImagesAsync(new SearchImagesRequest(
+                accountId,
+                actorId,
+                companyId > 0 ? companyId : null,
+                string.IsNullOrWhiteSpace(query) ? null : query,
+                100));
+
+            images.Clear();
+            images.AddRange(results);
+            message = $"Loaded {images.Count} image(s).";
+
+            if (selectedImage is not null)
+            {
+                selectedImage = images.SingleOrDefault(x => x.ImageId == selectedImage.ImageId);
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            message = ex.Message;
+        }
+    }
+
+    private void SelectImage(SearchImageSummary image)
+    {
+        selectedImage = image;
+        editNotes = image.Notes;
+        metadataJson = image.MetadataJson;
+        revisionNotes = string.Empty;
+        message = $"Selected image {image.ImageId}.";
+    }
+
+    private async Task SaveMetadataAsync()
+    {
+        if (selectedImage is null || string.IsNullOrWhiteSpace(actorId))
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = await SearchEditService.UpdateImageMetadataAsync(new UpdateImageMetadataRequest(
+                accountId,
+                selectedImage.ImageId,
+                actorId,
+                editNotes,
+                metadataJson));
+
+            if (!updated)
+            {
+                message = "The selected image was not found.";
+                return;
+            }
+
+            message = "Metadata saved.";
+            await SearchAsync();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            message = ex.Message;
+        }
+    }
+
+    private async Task FinalizeEditedFileAsync(InputFileChangeEventArgs args)
+    {
+        if (selectedImage is null || string.IsNullOrWhiteSpace(actorId))
+        {
+            return;
+        }
+
+        var file = args.File;
+
+        try
+        {
+            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+
+            var intent = await SearchEditService.CreateEditedImageIntentAsync(new CreateEditedImageIntentRequest(
+                accountId,
+                selectedImage.ImageId,
+                actorId,
+                file.Name,
+                file.ContentType,
+                file.Size,
+                revisionNotes));
+
+            var result = await SearchEditService.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
+                accountId,
+                selectedImage.ImageId,
+                actorId,
+                file.Name,
+                file.ContentType,
+                file.Size,
+                intent.ObjectKey,
+                revisionNotes));
+
+            if (result is null)
+            {
+                message = "The selected image was not found.";
+                return;
+            }
+
+            selectedImage = result;
+            editNotes = result.Notes;
+            metadataJson = result.MetadataJson;
+            message = "Edited image finalized and revision saved.";
+
+            await SearchAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            message = ex.Message;
+        }
+    }
+}

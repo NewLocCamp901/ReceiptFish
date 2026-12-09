@@ -333,15 +333,43 @@ Implemented the next dashboard functional vertical:
   - Added `UploadsServiceTests` for validation, permissions, persistence, points, and idempotency.
   - Added `UploadsControllerTests` for principal and forbidden behavior.
 
+## 19) Dashboard search/edit vertical implemented
+Implemented the next dashboard functional vertical after upload:
+
+- **Application search/edit contracts and service**
+  - Added `Application/SearchEdit/ISearchEditService.cs` and `Application/SearchEdit/SearchEditService.cs`.
+  - Implemented account-scoped authorized image search (file name/company/notes query support).
+  - Implemented metadata update flow with role/scope-aware write enforcement.
+  - Added edited-image upload intent + finalize workflow with 5 MB/type validation.
+  - Added `ImageRevision` persistence and idempotent finalize behavior for repeated object keys.
+- **API surface**
+  - Added authenticated `Controllers/SearchEditController.cs` with principal-based actor resolution.
+  - Added endpoints:
+    - `GET /api/search-edit/images`
+    - `PUT /api/search-edit/images/{imageId}/metadata`
+    - `POST /api/search-edit/images/{imageId}/edit-intents`
+    - `POST /api/search-edit/images/{imageId}/edit-finalize`
+  - Added request/response DTOs with forbidden/not-found/validation mappings.
+- **Blazor page**
+  - Added authorized Interactive Server `/dashboard/search-edit` page (`Components/Pages/DashboardSearchEdit.razor`).
+  - Included role display, search/filter, image selection, metadata save, and edited-file finalize flow.
+- **Tests and validation**
+  - Added `ReceiptFish.Tests/SearchEditServiceTests.cs`.
+  - Added `ReceiptFish.Tests/SearchEditControllerTests.cs`.
+  - Expanded `ReceiptFish.Tests/SqlServerIntegrationTests.cs` with search/edit finalize-revision workflow coverage (including idempotent replay).
+  - Validation results:
+    - `dotnet build ReceiptFish.slnx` succeeded.
+    - Targeted `dotnet test` filter for search/edit suites succeeded: 9/9 passed.
+
 ## Resume Point
 - Last completed implementation step:
-  - Dashboard upload vertical and supporting API/storage seam.
+  - Dashboard search/edit vertical (application + API + Blazor + tests).
 - Last completed validation step:
   - Workspace build succeeded.
-  - Upload service/controller suites passed: 11/11.
+  - Search/edit targeted suites passed: 9/9.
 
 ## Next Action (for new session)
-1. Implement dashboard search/edit vertical with authorized image search and metadata update.
-2. Add edited-image upload intent/finalization and `ImageRevision` persistence.
-3. Integrate role-aware `/dashboard/search-edit` Blazor page.
-4. Add 5 MB/search/permission integration coverage.
+1. Implement dashboard reports vertical (`/dashboard/reports`) with role-aware activity and upload-points date-range summaries.
+2. Add reports application service + API endpoints and enforce accountant/client scoped read rules.
+3. Add reports Blazor UI wiring and targeted service/controller/integration tests.
+4. Then proceed to remaining dashboard management UI verticals (`/dashboard/companies`, `/dashboard/users`) using the existing management APIs.

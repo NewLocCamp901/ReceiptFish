@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using ReceiptFish.Web.Application.Companies;
 using ReceiptFish.Web.Application.Onboarding;
+using ReceiptFish.Web.Application.SearchEdit;
+using ReceiptFish.Web.Application.Uploads;
 using ReceiptFish.Web.Application.Users;
 using ReceiptFish.Web.Infrastructure.Identity;
 using ReceiptFish.Web.Infrastructure.Persistence;
@@ -702,6 +704,149 @@ public sealed class SqlServerIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task SearchEdit_FinalizeEditedImage_PersistsRevisionAndRemainsIdempotent_OnSqlServerProvider()
+    {
+        var databaseName = $"ReceiptFishSearchEditWorkflow_{Guid.NewGuid():N}";
+        var connectionString = BuildLocalDbConnectionString(databaseName);
+
+        try
+        {
+            await using (var setupContext = CreateContext(connectionString))
+            {
+                await setupContext.Database.MigrateAsync();
+            }
+
+            await using var context = CreateContext(connectionString);
+            var now = DateTimeOffset.UtcNow;
+
+            var account = new Account
+            {
+                Name = "SearchEdit Workflow Account",
+                FirmName = "SearchEdit Workflow Firm",
+                SubscriptionStatus = "Active",
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Accounts.Add(account);
+            await context.SaveChangesAsync();
+
+            var company = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "SearchEdit Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Companies.Add(company);
+            await context.SaveChangesAsync();
+
+            var actor = new ApplicationUser
+            {
+                AccountId = account.AccountId,
+                RoleType = RoleType.Accountant,
+                DisplayName = "SearchEdit Actor",
+                Email = "search.actor@receiptfish.local",
+                UserName = "search.actor@receiptfish.local",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Users.Add(actor);
+            await context.SaveChangesAsync();
+
+            context.UserPermissionScopes.Add(new UserPermissionScope
+            {
+                AccountId = account.AccountId,
+                UserId = actor.Id,
+                ScopeType = PermissionScopeType.Company,
+                ScopeCompanyId = company.CompanyId,
+                ScopeClientUserId = null,
+                IsAdministrator = false,
+                CanRead = true,
+                CanWrite = true,
+                CanDelete = false,
+                CreatedUtc = now
+            });
+
+            await context.SaveChangesAsync();
+
+            var image = new Image
+            {
+                AccountId = account.AccountId,
+                CompanyId = company.CompanyId,
+                UploadedByUserId = actor.Id,
+                SourceType = ImageSourceType.WebUpload,
+                FileName = "original.png",
+                ContentType = "image/png",
+                FileSizeBytes = 1024,
+                StorageProvider = "Local",
+                ObjectKey = "accounts/1/original.png",
+                BucketName = "receipt-fish-local",
+                InputText = "Original",
+                MetadataJson = "{}",
+                UploadedUtc = now,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Images.Add(image);
+            await context.SaveChangesAsync();
+
+            var service = new SearchEditService(context, new IntegrationFakeFileStorageService());
+
+            var intent = await service.CreateEditedImageIntentAsync(new CreateEditedImageIntentRequest(
+                account.AccountId,
+                image.ImageId,
+                actor.Id,
+                "edited.png",
+                "image/png",
+                1024,
+                "integration edit"));
+
+            var first = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
+                account.AccountId,
+                image.ImageId,
+                actor.Id,
+                "edited.png",
+                "image/png",
+                1024,
+                intent.ObjectKey,
+                "integration edit"));
+
+            var second = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
+                account.AccountId,
+                image.ImageId,
+                actor.Id,
+                "edited.png",
+                "image/png",
+                1024,
+                intent.ObjectKey,
+                "integration edit replay"));
+
+            Assert.NotNull(first);
+            Assert.NotNull(second);
+
+            var persistedImage = await context.Images.SingleAsync(x => x.ImageId == image.ImageId);
+            Assert.Equal(ImageSourceType.Edited, persistedImage.SourceType);
+            Assert.Equal(intent.ObjectKey, persistedImage.ObjectKey);
+
+            var revisions = await context.ImageRevisions.Where(x => x.ImageId == image.ImageId).ToListAsync();
+            Assert.Single(revisions);
+            Assert.Equal("accounts/1/original.png", revisions[0].PreviousObjectKey);
+            Assert.Equal(intent.ObjectKey, revisions[0].NewObjectKey);
+        }
+        finally
+        {
+            await using var cleanupContext = CreateContext(connectionString);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static AppDbContext CreateContext(string connectionString)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -709,6 +854,24 @@ public sealed class SqlServerIntegrationTests
             .Options;
 
         return new AppDbContext(options);
+    }
+
+    private sealed class IntegrationFakeFileStorageService : IFileStorageService
+    {
+        public Task<CreateUploadUrlResult> CreateUploadUrlAsync(
+            long accountId,
+            long companyId,
+            string fileName,
+            string contentType,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new CreateUploadUrlResult(
+                "Local",
+                "receipt-fish-local",
+                $"accounts/{accountId}/companies/{companyId}/edited-{Guid.NewGuid():N}-{fileName}",
+                "https://upload.local/test",
+                DateTimeOffset.UtcNow.AddMinutes(15)));
+        }
     }
 
     private static string BuildLocalDbConnectionString(string databaseName)

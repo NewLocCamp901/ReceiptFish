@@ -1,0 +1,7 @@
+@page "/dashboard/users"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = AuthPolicies.Management)]
+@using Microsoft.AspNetCore.Authorization
+@using ReceiptFish.Web.Infrastructure.Identity
+
+<DashboardUsersContent />

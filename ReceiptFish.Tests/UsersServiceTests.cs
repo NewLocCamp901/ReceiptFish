@@ -17,7 +17,7 @@ public sealed class UsersServiceTests
         var accountId = await CreateAccountAsync(context, "users-create");
         var companyId = await CreateCompanyAsync(context, accountId, "Company A");
         var actor = await CreateAccountantAsync(context, accountId, "users-create-actor");
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyId, canRead: true, canWrite: true, isAdministrator: false);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyId, canRead: true, canWrite: true, isAdministrator: true);
 
         var service = new UsersService(context);
 
@@ -68,7 +68,7 @@ public sealed class UsersServiceTests
         var companyA = await CreateCompanyAsync(context, accountId, "Company A");
         var companyB = await CreateCompanyAsync(context, accountId, "Company B");
         var actor = await CreateAccountantAsync(context, accountId, "users-read-actor");
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, canRead: true, canWrite: true, isAdministrator: false);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, canRead: true, canWrite: true, isAdministrator: true);
         await AddCompanyScopeAsync(context, accountId, actor.Id, companyB, canRead: false, canWrite: false, isAdministrator: false);
 
         var service = new UsersService(context);
@@ -105,8 +105,8 @@ public sealed class UsersServiceTests
         var companyA = await CreateCompanyAsync(context, accountId, "Company A");
         var companyB = await CreateCompanyAsync(context, accountId, "Company B");
         var actor = await CreateAccountantAsync(context, accountId, "users-update-actor");
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, canRead: true, canWrite: true, isAdministrator: false);
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyB, canRead: true, canWrite: true, isAdministrator: false);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, canRead: true, canWrite: true, isAdministrator: true);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyB, canRead: true, canWrite: true, isAdministrator: true);
 
         var service = new UsersService(context);
 
@@ -159,6 +159,100 @@ public sealed class UsersServiceTests
             "Missing",
             null,
             true)));
+    }
+
+    [Fact]
+    public async Task GetAccessibleCompaniesAsync_ReturnsOnlyReadableCompaniesWithScopedManagementFlag()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "selector");
+        var adminCompany = await CreateCompanyAsync(context, accountId, "Admin");
+        var readCompany = await CreateCompanyAsync(context, accountId, "Read");
+        var hiddenCompany = await CreateCompanyAsync(context, accountId, "Hidden");
+        var actor = await CreateAccountantAsync(context, accountId, "selector-actor");
+        await AddCompanyScopeAsync(context, accountId, actor.Id, adminCompany, true, true, true);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, readCompany, true, false, false);
+        var service = new UsersService(context);
+
+        var companies = await service.GetAccessibleCompaniesAsync(accountId, actor.Id);
+
+        Assert.Equal(2, companies.Count);
+        Assert.True(Assert.Single(companies, x => x.CompanyId == adminCompany).CanManageUsers);
+        Assert.False(Assert.Single(companies, x => x.CompanyId == readCompany).CanManageUsers);
+        Assert.DoesNotContain(companies, x => x.CompanyId == hiddenCompany);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetClientUsersAsync(accountId, hiddenCompany, actor.Id));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.CreateClientUserAsync(
+            new CreateClientUserRequest(accountId, hiddenCompany, actor.Id, "hidden@example.com", "Hidden", null, true)));
+    }
+
+    [Fact]
+    public async Task CreateClientUserAsync_RejectsNonAdminEvenWithWriteFlag()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "non-admin");
+        var company = await CreateCompanyAsync(context, accountId, "Company");
+        var actor = await CreateAccountantAsync(context, accountId, "non-admin-actor");
+        await AddCompanyScopeAsync(context, accountId, actor.Id, company, true, true, false);
+        var service = new UsersService(context);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.CreateClientUserAsync(
+            new CreateClientUserRequest(accountId, company, actor.Id, "client@example.com", "Client", null, true)));
+    }
+
+    [Fact]
+    public async Task UpdateClientUserAsync_RejectsTransferWithoutSourceAndDestinationAdministration()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "transfer");
+        var source = await CreateCompanyAsync(context, accountId, "Source");
+        var destination = await CreateCompanyAsync(context, accountId, "Destination");
+        var creator = await CreateAccountantAsync(context, accountId, "transfer-creator");
+        var actor = await CreateAccountantAsync(context, accountId, "transfer-actor");
+        await AddCompanyScopeAsync(context, accountId, creator.Id, source, true, true, true);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, destination, true, true, true);
+        var service = new UsersService(context);
+        var userId = await service.CreateClientUserAsync(new CreateClientUserRequest(accountId, source, creator.Id, "transfer@example.com", "Original", null, true));
+        var request = new UpdateClientUserRequest(userId, accountId, destination, actor.Id, "changed@example.com", "Changed", null, true);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateClientUserAsync(request));
+        Assert.Equal("Original", (await context.Users.SingleAsync(x => x.Id == userId)).DisplayName);
+        Assert.Equal(source, (await context.ClientCompanyMemberships.SingleAsync(x => x.ClientUserId == userId)).CompanyId);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateClientUserAsync(request with { ActorId = creator.Id }));
+    }
+
+    [Fact]
+    public async Task GetAccessibleCompaniesAsync_RejectsInactiveClientAndCrossTenantActors()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "account-one");
+        var otherId = await CreateAccountAsync(context, "account-two");
+        var actor = await CreateAccountantAsync(context, accountId, "inactive-actor");
+        var service = new UsersService(context);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAccessibleCompaniesAsync(otherId, actor.Id));
+        actor.IsActive = false;
+        await context.SaveChangesAsync();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAccessibleCompaniesAsync(accountId, actor.Id));
+        actor.IsActive = true;
+        actor.RoleType = RoleType.Client;
+        await context.SaveChangesAsync();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAccessibleCompaniesAsync(accountId, actor.Id));
+    }
+
+    [Fact]
+    public async Task UpdateClientUserAsync_RejectsAmbiguousMembershipWithoutChangingUser()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "multi-membership");
+        var companyA = await CreateCompanyAsync(context, accountId, "A");
+        var companyB = await CreateCompanyAsync(context, accountId, "B");
+        var actor = await CreateAccountantAsync(context, accountId, "multi-actor");
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, true, true, true);
+        var service = new UsersService(context);
+        var userId = await service.CreateClientUserAsync(new CreateClientUserRequest(accountId, companyA, actor.Id, "multi@example.com", "Original", null, true));
+        context.ClientCompanyMemberships.Add(new ClientCompanyMembership { AccountId = accountId, CompanyId = companyB, ClientUserId = userId, CreatedUtc = DateTimeOffset.UtcNow });
+        await context.SaveChangesAsync();
+        await Assert.ThrowsAsync<ClientMembershipException>(() => service.UpdateClientUserAsync(
+            new UpdateClientUserRequest(userId, accountId, companyA, actor.Id, "changed@example.com", "Changed", null, true)));
+        Assert.Equal("Original", (await context.Users.SingleAsync(x => x.Id == userId)).DisplayName);
     }
 
     private static async Task<long> CreateAccountAsync(AppDbContext context, string suffix)

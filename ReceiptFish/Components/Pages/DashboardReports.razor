@@ -1,0 +1,187 @@
+@page "/dashboard/reports"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using ReceiptFish.Web.Application.Reports
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IReportsService ReportsService
+
+<PageTitle>Dashboard Reports</PageTitle>
+
+<h1>Reports</h1>
+
+<nav>
+    <a href="/dashboard/upload">Upload</a>
+    <span> | </span>
+    <a href="/dashboard/search-edit">Search &amp; Edit</a>
+    <span> | </span>
+    <a href="/dashboard/reports">Reports</a>
+    @if (isAccountant)
+    {
+        <span> | </span>
+        <a href="/dashboard/companies">Companies</a>
+        <span> | </span>
+        <a href="/dashboard/users">Users</a>
+    }
+</nav>
+
+<p>Role: @(isAccountant ? "Accountant" : "Client")</p>
+
+<div>
+    <label for="start-date">From</label>
+    <InputDate id="start-date" @bind-Value="startDate" />
+    <label for="end-date">Through</label>
+    <InputDate id="end-date" @bind-Value="endDate" />
+    <button @onclick="LoadReportAsync">Run Report</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p role="status">@message</p>
+}
+
+@if (summary is not null)
+{
+    <h2>Activity Summary</h2>
+    <p>Uploads: @summary.TotalUploads | Total size: @FormatBytes(summary.TotalBytes)</p>
+
+    <h3>By Company</h3>
+    @if (summary.Companies.Count == 0)
+    {
+        <p>No company activity found for this date range.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr><th>Company</th><th>Uploads</th><th>Total size</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var company in summary.Companies)
+                {
+                    <tr>
+                        <td>@company.CompanyName</td>
+                        <td>@company.UploadCount</td>
+                        <td>@FormatBytes(company.TotalBytes)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h3>By User</h3>
+    @if (summary.Users.Count == 0)
+    {
+        <p>No user activity found for this date range.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr><th>User</th><th>Uploads</th><th>Total size</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var user in summary.Users)
+                {
+                    <tr>
+                        <td>@user.DisplayName@(user.UserId == actorId ? " (You)" : string.Empty)</td>
+                        <td>@user.UploadCount</td>
+                        <td>@FormatBytes(user.TotalBytes)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (isAccountant)
+    {
+        <h3>Monthly Upload Points</h3>
+        <p>Monthly totals cover each calendar month that overlaps the selected date range.</p>
+        @if (summary.MonthlyUploadPoints.Count == 0)
+        {
+            <p>No upload-point totals found for this date range.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr><th>Month</th><th>Points</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var month in summary.MonthlyUploadPoints)
+                    {
+                        <tr><td>@month.YearMonth</td><td>@month.PointsTotal</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private bool isAccountant;
+    private DateTime startDate = DateTime.UtcNow.Date.AddDays(-29);
+    private DateTime endDate = DateTime.UtcNow.Date;
+    private string message = string.Empty;
+    private ReportsSummary? summary;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var principal = state.User;
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        isAccountant = principal.IsInRole("Accountant");
+
+        var accountClaim = principal.FindFirstValue("account_id")
+            ?? principal.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId))
+        {
+            message = "The authenticated user does not have a valid account claim.";
+            return;
+        }
+
+        await LoadReportAsync();
+    }
+
+    private async Task LoadReportAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        if (endDate.Date < startDate.Date)
+        {
+            summary = null;
+            message = "The end date must be on or after the start date.";
+            return;
+        }
+
+        var startUtc = new DateTimeOffset(DateTime.SpecifyKind(startDate.Date, DateTimeKind.Utc));
+        var endUtc = new DateTimeOffset(DateTime.SpecifyKind(endDate.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc));
+
+        try
+        {
+            summary = await ReportsService.GetSummaryAsync(new ReportsRequest(accountId, actorId, startUtc, endUtc));
+            message = "Report loaded.";
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            summary = null;
+            message = ex.Message;
+        }
+        catch (ArgumentException ex)
+        {
+            summary = null;
+            message = ex.Message;
+        }
+    }
+
+    private static string FormatBytes(long bytes) => $"{bytes / (1024d * 1024d):N2} MB";
+}

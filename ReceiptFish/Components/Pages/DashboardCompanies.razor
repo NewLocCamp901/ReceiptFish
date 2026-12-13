@@ -1,0 +1,228 @@
+@page "/dashboard/companies"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "Management")]
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using ReceiptFish.Web.Application.Companies
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ICompaniesService CompaniesService
+
+<PageTitle>Dashboard Companies</PageTitle>
+
+<h1>Companies</h1>
+
+<nav>
+    <a href="/dashboard/upload">Upload</a>
+    <span> | </span>
+    <a href="/dashboard/search-edit">Search &amp; Edit</a>
+    <span> | </span>
+    <a href="/dashboard/reports">Reports</a>
+    <span> | </span>
+    <a href="/dashboard/companies">Companies</a>
+    <span> | </span>
+    <a href="/dashboard/users">Users</a>
+</nav>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p role="status">@message</p>
+}
+
+<div class="companies-layout">
+    <section aria-label="Company list">
+        <h2>Company List</h2>
+        <button type="button" @onclick="StartNewCompany">Add Company</button>
+
+        @if (companies.Count == 0)
+        {
+            <p>No companies are available in your assigned scope.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var company in companies)
+                {
+                    <li>
+                        <button type="button" @onclick="() => SelectCompany(company)">
+                            @company.Name@(company.IsActive ? string.Empty : " (Inactive)")
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section aria-label="Company details">
+        <h2>@(editingCompanyId.HasValue ? "Company Details" : "New Company")</h2>
+        <EditForm Model="editModel" OnValidSubmit="SaveCompanyAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div>
+                <label for="company-name">Company Name</label>
+                <InputText id="company-name" @bind-Value="editModel.Name" maxlength="200" />
+                <ValidationMessage For="@(() => editModel.Name)" />
+            </div>
+
+            <div>
+                <label for="company-notes">Notes</label>
+                <InputTextArea id="company-notes" @bind-Value="editModel.Notes" maxlength="2000" />
+                <ValidationMessage For="@(() => editModel.Notes)" />
+            </div>
+
+            <div>
+                <InputCheckbox id="company-active" @bind-Value="editModel.IsActive" />
+                <label for="company-active">Active</label>
+            </div>
+
+            <button type="submit">Save Company</button>
+        </EditForm>
+    </section>
+</div>
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private string message = string.Empty;
+    private long? editingCompanyId;
+    private CompanyEditModel editModel = new();
+    private readonly List<CompanySummary> companies = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var principal = state.User;
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var accountClaim = principal.FindFirstValue("account_id")
+            ?? principal.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId))
+        {
+            message = "The authenticated user does not have a valid account claim.";
+            return;
+        }
+
+        await LoadCompaniesAsync();
+    }
+
+    private async Task LoadCompaniesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        try
+        {
+            var results = await CompaniesService.GetCompaniesAsync(accountId, actorId);
+            companies.Clear();
+            companies.AddRange(results);
+            message = $"Loaded {companies.Count} company record(s).";
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            companies.Clear();
+            message = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            companies.Clear();
+            message = ex.Message;
+        }
+    }
+
+    private void StartNewCompany()
+    {
+        editingCompanyId = null;
+        editModel = new CompanyEditModel();
+        message = "Enter the new company details.";
+    }
+
+    private void SelectCompany(CompanySummary company)
+    {
+        editingCompanyId = company.CompanyId;
+        editModel = new CompanyEditModel
+        {
+            Name = company.Name,
+            Notes = company.Notes ?? string.Empty,
+            IsActive = company.IsActive
+        };
+        message = $"Editing {company.Name}.";
+    }
+
+    private async Task SaveCompanyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        try
+        {
+            if (editingCompanyId.HasValue)
+            {
+                var updated = await CompaniesService.UpdateCompanyAsync(new UpdateCompanyRequest(
+                    editingCompanyId.Value,
+                    accountId,
+                    actorId,
+                    editModel.Name.Trim(),
+                    string.IsNullOrWhiteSpace(editModel.Notes) ? null : editModel.Notes.Trim(),
+                    editModel.IsActive));
+
+                if (!updated)
+                {
+                    message = "The selected company was not found.";
+                    await LoadCompaniesAsync();
+                    return;
+                }
+
+                message = "Company updated.";
+            }
+            else
+            {
+                var companyId = await CompaniesService.CreateCompanyAsync(new CreateCompanyRequest(
+                    accountId,
+                    actorId,
+                    editModel.Name.Trim(),
+                    string.IsNullOrWhiteSpace(editModel.Notes) ? null : editModel.Notes.Trim(),
+                    editModel.IsActive));
+
+                editingCompanyId = companyId;
+                message = "Company created.";
+            }
+
+            await LoadCompaniesAsync();
+            var savedCompany = companies.SingleOrDefault(x => x.CompanyId == editingCompanyId);
+            if (savedCompany is not null)
+            {
+                SelectCompany(savedCompany);
+                message = editingCompanyId.HasValue ? "Company saved." : message;
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            message = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            message = ex.Message;
+        }
+    }
+
+    private sealed class CompanyEditModel
+    {
+        [Required, StringLength(200)]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(2000)]
+        public string Notes { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+    }
+}

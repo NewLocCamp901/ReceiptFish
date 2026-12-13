@@ -19,6 +19,13 @@
     <a href="/dashboard/search-edit">Search &amp; Edit</a>
     <span> | </span>
     <a href="/dashboard/reports">Reports</a>
+    @if (isAccountant)
+    {
+        <span> | </span>
+        <a href="/dashboard/companies">Companies</a>
+        <span> | </span>
+        <a href="/dashboard/users">Users</a>
+    }
 </nav>
 
 <p>Role: @(isAccountant ? "Accountant" : "Client")</p>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ReceiptFish.Web.Application.Companies;
 using ReceiptFish.Web.Application.Onboarding;
+using ReceiptFish.Web.Application.Reports;
 using ReceiptFish.Web.Application.SearchEdit;
 using ReceiptFish.Web.Application.Uploads;
 using ReceiptFish.Web.Application.Users;
@@ -640,7 +641,7 @@ public sealed class SqlServerIntegrationTests
                 ScopeType = PermissionScopeType.Company,
                 ScopeCompanyId = companyA.CompanyId,
                 ScopeClientUserId = null,
-                IsAdministrator = false,
+                IsAdministrator = true,
                 CanRead = true,
                 CanWrite = true,
                 CanDelete = false,
@@ -654,7 +655,7 @@ public sealed class SqlServerIntegrationTests
                 ScopeType = PermissionScopeType.Company,
                 ScopeCompanyId = companyB.CompanyId,
                 ScopeClientUserId = null,
-                IsAdministrator = false,
+                IsAdministrator = true,
                 CanRead = true,
                 CanWrite = true,
                 CanDelete = false,
@@ -664,6 +665,9 @@ public sealed class SqlServerIntegrationTests
             await context.SaveChangesAsync();
 
             var service = new UsersService(context);
+            var accessibleCompanies = await service.GetAccessibleCompaniesAsync(account.AccountId, actor.Id);
+            Assert.Equal(2, accessibleCompanies.Count);
+            Assert.All(accessibleCompanies, company => Assert.True(company.CanManageUsers));
 
             var userId = await service.CreateClientUserAsync(new CreateClientUserRequest(
                 account.AccountId,
@@ -839,6 +843,116 @@ public sealed class SqlServerIntegrationTests
             Assert.Single(revisions);
             Assert.Equal("accounts/1/original.png", revisions[0].PreviousObjectKey);
             Assert.Equal(intent.ObjectKey, revisions[0].NewObjectKey);
+        }
+        finally
+        {
+            await using var cleanupContext = CreateContext(connectionString);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Reports_GetSummary_ReturnsScopedActivityAndMonthlyPoints_OnSqlServerProvider()
+    {
+        var databaseName = $"ReceiptFishReportsWorkflow_{Guid.NewGuid():N}";
+        var connectionString = BuildLocalDbConnectionString(databaseName);
+
+        try
+        {
+            await using (var setupContext = CreateContext(connectionString))
+            {
+                await setupContext.Database.MigrateAsync();
+            }
+
+            await using var context = CreateContext(connectionString);
+            var now = DateTimeOffset.UtcNow;
+            var account = new Account
+            {
+                Name = "Reports Workflow Account",
+                FirmName = "Reports Workflow Firm",
+                SubscriptionStatus = "Active",
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            context.Accounts.Add(account);
+            await context.SaveChangesAsync();
+
+            var company = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "Reports Workflow Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            context.Companies.Add(company);
+            await context.SaveChangesAsync();
+
+            var actor = new ApplicationUser
+            {
+                AccountId = account.AccountId,
+                RoleType = RoleType.Accountant,
+                DisplayName = "Reports Workflow Accountant",
+                Email = "reports.workflow@receiptfish.local",
+                UserName = "reports.workflow@receiptfish.local",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            context.Users.Add(actor);
+            await context.SaveChangesAsync();
+
+            context.UserPermissionScopes.Add(new UserPermissionScope
+            {
+                AccountId = account.AccountId,
+                UserId = actor.Id,
+                ScopeType = PermissionScopeType.Company,
+                ScopeCompanyId = company.CompanyId,
+                CanRead = true,
+                CanWrite = false,
+                CanDelete = false,
+                CreatedUtc = now
+            });
+            context.Images.Add(new Image
+            {
+                AccountId = account.AccountId,
+                CompanyId = company.CompanyId,
+                UploadedByUserId = actor.Id,
+                SourceType = ImageSourceType.WebUpload,
+                FileName = "reports-workflow.pdf",
+                ContentType = "application/pdf",
+                FileSizeBytes = 1024,
+                StorageProvider = "Local",
+                ObjectKey = "reports/workflow.pdf",
+                BucketName = "receipt-fish-local",
+                InputText = string.Empty,
+                MetadataJson = "{}",
+                UploadedUtc = now,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            });
+            context.UploadPointsMonthlies.Add(new UploadPointsMonthly
+            {
+                AccountId = account.AccountId,
+                YearMonth = $"{now.Year:D4}-{now.Month:D2}",
+                PointsTotal = 5,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            });
+            await context.SaveChangesAsync();
+
+            var service = new ReportsService(context);
+            var report = await service.GetSummaryAsync(new ReportsRequest(
+                account.AccountId,
+                actor.Id,
+                now.AddDays(-1),
+                now.AddDays(1)));
+
+            Assert.Equal(1, report.TotalUploads);
+            Assert.Equal(1024, report.TotalBytes);
+            Assert.Equal(company.Name, Assert.Single(report.Companies).CompanyName);
+            Assert.Equal(actor.DisplayName, Assert.Single(report.Users).DisplayName);
+            Assert.Equal(5, Assert.Single(report.MonthlyUploadPoints).PointsTotal);
         }
         finally
         {

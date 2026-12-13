@@ -1,0 +1,260 @@
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+@using ReceiptFish.Web.Application.Users
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IUsersService UsersService
+@inject ILogger<DashboardUsersContent> Logger
+
+<PageTitle>Dashboard Users</PageTitle>
+<h1>Users</h1>
+
+<nav aria-label="Dashboard navigation">
+    <a href="/dashboard/upload">Upload</a> | <a href="/dashboard/search-edit">Search &amp; Edit</a> |
+    <a href="/dashboard/reports">Reports</a> | <a href="/dashboard/companies">Companies</a> |
+    <a href="/dashboard/users" aria-current="page">Users</a>
+</nav>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <p role="status">@message</p>
+}
+
+@if (ready)
+{
+    <div>
+        <label for="user-company-filter">Company</label>
+        <select id="user-company-filter" @bind="selectedCompanyId" @bind:after="CompanyChangedAsync" disabled="@busy">
+            <option value="0">Select a company</option>
+            @foreach (var company in companies)
+            {
+                <option value="@company.CompanyId">@company.Name@(company.IsActive ? "" : " (Inactive)")</option>
+            }
+        </select>
+    </div>
+
+    @if (selectedCompanyId != 0)
+    {
+        <h2>Clients</h2>
+        @if (CanManageSelectedCompany)
+        {
+            <button type="button" @onclick="StartNewUser" disabled="@busy">Add Client</button>
+        }
+        else
+        {
+            <p>You have read-only access to this company.</p>
+        }
+
+        @if (users.Count == 0)
+        {
+            <p>No clients found for this company.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var user in users)
+                    {
+                        <tr>
+                            <td>@user.DisplayName</td><td>@user.Email</td><td>@user.PhoneNumber</td>
+                            <td>@(user.IsActive ? "Active" : "Inactive")</td>
+                            <td><button type="button" @onclick="() => SelectUser(user)" disabled="@busy">View</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+
+    @if (editModel is not null)
+    {
+        <h2>@(editingUserId is null ? "New Client" : "Client Details")</h2>
+        <EditForm Model="editModel" OnValidSubmit="SaveAsync" @key="editModel">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <fieldset disabled="@(busy || !CanManageSelectedCompany)">
+                <div>
+                    <label for="user-name">Name</label>
+                    <InputText id="user-name" @bind-Value="editModel.DisplayName" maxlength="200" />
+                    <ValidationMessage For="@(() => editModel.DisplayName)" />
+                </div>
+                <div>
+                    <label for="user-email">Email</label>
+                    <InputText id="user-email" type="email" @bind-Value="editModel.Email" maxlength="256" />
+                    <ValidationMessage For="@(() => editModel.Email)" />
+                </div>
+                <div>
+                    <label for="user-phone">Phone</label>
+                    <InputText id="user-phone" @bind-Value="editModel.PhoneNumber" maxlength="32" />
+                    <ValidationMessage For="@(() => editModel.PhoneNumber)" />
+                </div>
+                <div>
+                    <label for="user-company">Assigned company</label>
+                    <InputSelect id="user-company" @bind-Value="editModel.CompanyId">
+                        @foreach (var company in companies.Where(x => x.CanManageUsers || x.CompanyId == selectedCompanyId))
+                        {
+                            <option value="@company.CompanyId">@company.Name@(company.IsActive ? "" : " (Inactive)")</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div><InputCheckbox id="user-active" @bind-Value="editModel.IsActive" /> <label for="user-active">Active</label></div>
+                @if (CanManageSelectedCompany)
+                {
+                    <button type="submit">Save Client</button>
+                }
+            </fieldset>
+        </EditForm>
+    }
+}
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private long selectedCompanyId;
+    private string? editingUserId;
+    private ClientEditModel? editModel;
+    private bool ready;
+    private bool busy;
+    private string message = string.Empty;
+    private IReadOnlyList<UserManagementCompany> companies = Array.Empty<UserManagementCompany>();
+    private IReadOnlyList<ClientUserSummary> users = Array.Empty<ClientUserSummary>();
+    private bool CanManageSelectedCompany => companies.Any(x => x.CompanyId == selectedCompanyId && x.CanManageUsers);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actorId) || !long.TryParse(principal.FindFirstValue("account_id"), out accountId) || accountId <= 0)
+        {
+            message = "The authenticated user or account could not be resolved.";
+            return;
+        }
+
+        try
+        {
+            companies = await UsersService.GetAccessibleCompaniesAsync(accountId, actorId);
+            ready = true;
+            if (companies.Count == 0)
+            {
+                message = "No companies are available in your assigned scope.";
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "You do not have permission to view user management.";
+        }
+    }
+
+    private async Task CompanyChangedAsync()
+    {
+        editModel = null;
+        editingUserId = null;
+        users = Array.Empty<ClientUserSummary>();
+        message = string.Empty;
+        if (selectedCompanyId != 0)
+        {
+            await LoadUsersAsync();
+        }
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        if (actorId is null) return;
+        try
+        {
+            users = await UsersService.GetClientUsersAsync(accountId, selectedCompanyId, actorId);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            users = Array.Empty<ClientUserSummary>();
+            message = "You do not have permission to view clients in this company.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            users = Array.Empty<ClientUserSummary>();
+            message = ex.Message;
+        }
+    }
+
+    private void StartNewUser()
+    {
+        editingUserId = null;
+        editModel = new ClientEditModel { CompanyId = selectedCompanyId };
+        message = string.Empty;
+    }
+
+    private void SelectUser(ClientUserSummary user)
+    {
+        editingUserId = user.UserId;
+        editModel = new ClientEditModel
+        {
+            CompanyId = user.CompanyId,
+            DisplayName = user.DisplayName,
+            Email = user.Email,
+            PhoneNumber = user.PhoneNumber ?? string.Empty,
+            IsActive = user.IsActive
+        };
+        message = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || actorId is null || editModel is null || !CanManageSelectedCompany) return;
+        busy = true;
+        message = string.Empty;
+        try
+        {
+            var model = editModel;
+            var email = model.Email.Trim();
+            var name = model.DisplayName.Trim();
+            var phone = string.IsNullOrWhiteSpace(model.PhoneNumber) ? null : model.PhoneNumber.Trim();
+            if (editingUserId is null)
+            {
+                await UsersService.CreateClientUserAsync(new CreateClientUserRequest(accountId, model.CompanyId, actorId, email, name, phone, model.IsActive));
+            }
+            else if (!await UsersService.UpdateClientUserAsync(new UpdateClientUserRequest(editingUserId, accountId, model.CompanyId, actorId, email, name, phone, model.IsActive)))
+            {
+                message = "The selected client was not found.";
+                return;
+            }
+
+            selectedCompanyId = model.CompanyId;
+            editModel = null;
+            editingUserId = null;
+            await LoadUsersAsync();
+            if (string.IsNullOrEmpty(message)) message = "Client saved.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "You do not have permission to save this client in the selected company.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            message = ex.Message;
+        }
+        catch (ClientMembershipException ex)
+        {
+            message = ex.Message;
+        }
+        catch (DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Unable to save client for account {AccountId}", accountId);
+            message = "The client could not be saved. Check that the email is not already in use and try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private sealed class ClientEditModel
+    {
+        public long CompanyId { get; set; }
+        [Required, StringLength(200)] public string DisplayName { get; set; } = string.Empty;
+        [Required, EmailAddress, StringLength(256)] public string Email { get; set; } = string.Empty;
+        [StringLength(32)] public string PhoneNumber { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+    }
+}

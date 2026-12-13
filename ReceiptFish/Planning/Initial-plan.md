@@ -62,6 +62,9 @@ Build a modern .NET 10 solution with a Blazor Web front end and a dedicated API 
 
 7. Configure Identity cookie auth and policies
    - Configure login/logout/reset and force-reset workflows.
+   - Provision credentials for new Accountant and Client users through an invitation and activation workflow: send an invitation email with a time-limited, single-use link so the recipient can securely set their password.
+   - Restrict invitation creation and resending to authorized administrators within their permitted scope; handle expired links and delivery failures explicitly without logging credentials or tokens.
+   - Test invitation delivery, activation, expiration, replay, authorization, and successful sign-in; configure the cookie login path to the implemented login page.
    - Enforce Accountant/Client permissions plus Administrator permission scopes.
    - The registering/subscribing user is seeded as Accountant + Administrator.
    - Accountant with Administrator permissions can create Accountant and Client users, and create Companies with read-write-delete permissions.

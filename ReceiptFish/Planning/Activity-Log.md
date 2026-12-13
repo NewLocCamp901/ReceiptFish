@@ -361,15 +361,54 @@ Implemented the next dashboard functional vertical after upload:
     - `dotnet build ReceiptFish.slnx` succeeded.
     - Targeted `dotnet test` filter for search/edit suites succeeded: 9/9 passed.
 
+## 20) Dashboard reports vertical implemented
+Implemented the dashboard reporting workflow at `/dashboard/reports`:
+
+- **Application service**
+  - Added date-range report contracts and `ReportsService` for account activity summaries grouped by company and user.
+  - Enforced active-user, tenant, and readable-company scope checks for both Accountant and Client roles.
+  - Added monthly upload-point summaries for Accountants only; Client reports omit account-wide billing usage.
+  - Included every calendar month overlapping the selected range, with zero totals when no points are recorded.
+- **API surface**
+  - Added authenticated `GET /api/reports` with account and UTC date-range inputs.
+  - Mapped invalid date ranges to validation errors and unauthorized scope to `403 Forbidden`.
+- **Blazor page**
+  - Added authorized Interactive Server `/dashboard/reports` page with date selection, activity totals, company/user breakdowns, and Accountant-only monthly points.
+- **Tests and validation**
+  - Added focused service/controller tests for date filtering, company scoping, Client restrictions, API authorization, and validation.
+  - Added SQL Server provider workflow coverage for report queries and monthly upload points.
+  - `dotnet build ReceiptFish.Tests\ReceiptFish.Tests.csproj` succeeded.
+  - `dotnet test ReceiptFish.Tests\ReceiptFish.Tests.csproj --no-build --filter "FullyQualifiedName~Reports"` succeeded: 7/7 passed, including the SQL Server provider workflow.
+
+## 21) Dashboard Companies vertical implemented
+Implemented the Accountant management UI at `/dashboard/companies`:
+
+- Confirmed and reused the existing Companies API and application service for scoped list, create, and update workflows.
+- Added the Companies Blazor page with company list/detail editing, active status, notes, input validation, and service-backed create/update operations.
+- Added Accountant-only Companies navigation links across the dashboard pages; the Users link will be added when its route is implemented.
+- **Validation**
+  - `dotnet build ReceiptFish\ReceiptFish.csproj` succeeded.
+  - `dotnet build ReceiptFish.Tests\ReceiptFish.Tests.csproj` succeeded.
+  - Targeted Companies service/controller tests passed: 13/13.
+
+## 22) Dashboard Users vertical implemented
+- Added the Accountant-only `/dashboard/users` page, scoped company selector, client list, validated create/edit form, and Accountant dashboard navigation.
+- Added `GET /api/users/companies` and the corresponding service query for accessible companies and company-specific management permissions.
+- Corrected Users service authorization: inactive, Client, and cross-account actors are rejected; non-admin Accountants are read-only; administrator rights are company-scoped; transferring a client requires administrator rights in both companies. Ambiguous membership updates are rejected explicitly.
+- Changed routed components to use `AuthorizeRouteView` with cascading authentication state so page authorization attributes are enforced.
+- **Validation**
+  - Test project build succeeded; the targeted Users UI/service/controller, SQL Server Users workflow, Companies service, and Reports regression selection passed: 37/37.
+  - Local smoke test: `/` returned HTTP 200; unauthenticated `/dashboard/users` returned HTTP 302 to `/Account/Login`.
+- **Known limitations**
+  - Creating a client currently saves a profile and company membership only; it does not provision credentials or send an invitation. The configured `/Account/Login` redirect does not yet have a corresponding page.
+  - Company-management authorization still treats an administrator scope on one company as account-wide in its existing service; align it with the scoped permission requirements before relying on that page for production.
+
 ## Resume Point
-- Last completed implementation step:
-  - Dashboard search/edit vertical (application + API + Blazor + tests).
-- Last completed validation step:
-  - Workspace build succeeded.
-  - Search/edit targeted suites passed: 9/9.
+- Last completed implementation step: Dashboard Users page, scoped Users authorization, and dashboard route-authorization wiring.
+- Last completed validation step: see section 22.
 
 ## Next Action (for new session)
-1. Implement dashboard reports vertical (`/dashboard/reports`) with role-aware activity and upload-points date-range summaries.
-2. Add reports application service + API endpoints and enforce accountant/client scoped read rules.
-3. Add reports Blazor UI wiring and targeted service/controller/integration tests.
-4. Then proceed to remaining dashboard management UI verticals (`/dashboard/companies`, `/dashboard/users`) using the existing management APIs.
+1. Provision credentials and send invitation emails for administrator-created Accountant and Client users. Implement secure, time-limited, single-use activation links, password setup, scoped resends, and explicit handling of delivery failures and expired links; test activation, replay, authorization, and sign-in.
+2. Complete the login page and configure the cookie login path to it so newly activated users can sign in.
+3. Align Companies management authorization with company-scoped administrator permissions and add cross-company regression tests.
+4. Continue the remaining v1 work: real Backblaze B2 uploads/downloads, Stripe/Twilio/inbound email integrations, and end-to-end page/workflow tests.

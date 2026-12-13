@@ -12,6 +12,23 @@ namespace ReceiptFish.Web.Controllers;
 [Authorize(Policy = AuthPolicies.Management)]
 public sealed class UsersController(IUsersService usersService) : ControllerBase
 {
+    [HttpGet("companies")]
+    [ProducesResponseType<IReadOnlyList<UserManagementCompany>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<UserManagementCompany>>> GetAccessibleCompanies(
+        [FromQuery, Range(1, long.MaxValue)] long accountId, CancellationToken cancellationToken)
+    {
+        if (!TryResolveActorId(out var actorId)) return Forbid();
+        try
+        {
+            return Ok(await usersService.GetAccessibleCompaniesAsync(accountId, actorId, cancellationToken));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ClientUserApiResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -153,6 +170,15 @@ public sealed class UsersController(IUsersService usersService) : ControllerBase
             }
 
             return NoContent();
+        }
+        catch (ClientMembershipException ex)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Client membership cannot be updated.",
+                Detail = ex.Message,
+                Status = StatusCodes.Status409Conflict
+            });
         }
         catch (UnauthorizedAccessException ex)
         {

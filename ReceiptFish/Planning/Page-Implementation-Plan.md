@@ -131,7 +131,9 @@ Reference: `13-Dashboard-Users.jpg`
 - Accountant-only tab.
 - Company selector limited to companies where Accountant has rights.
 - Grid shows clients for selected company.
-- Save User inserts/updates client profile and company assignment in SQL.
+- Save User inserts/updates client profile and company assignment in SQL; moving a client requires administrator permission in both companies.
+- Pending: provision credentials and send an invitation email when an authorized administrator creates a user. Provide a secure activation link for the recipient to set a password, plus scoped resend and explicit delivery/expiration handling.
+- Client profiles currently have no credential provisioning or invitations, so new clients cannot yet sign in.
 
 ## Planned API Surface Supporting Pages (No Implementation Here)
 

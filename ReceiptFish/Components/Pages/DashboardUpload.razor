@@ -19,6 +19,13 @@
     <a href="/dashboard/search-edit">Search &amp; Edit</a>
     <span> | </span>
     <a href="/dashboard/reports">Reports</a>
+    @if (isAccountant)
+    {
+        <span> | </span>
+        <a href="/dashboard/companies">Companies</a>
+        <span> | </span>
+        <a href="/dashboard/users">Users</a>
+    }
 </nav>
 
 <div>
@@ -68,6 +75,7 @@
     private long companyId;
     private long accountId;
     private string? actorId;
+    private bool isAccountant;
     private string notes = string.Empty;
     private string message = string.Empty;
     private readonly List<UploadSummary> uploads = new();
@@ -77,6 +85,7 @@
         var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         var principal = state.User;
         actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        isAccountant = principal.IsInRole("Accountant");
 
         var accountClaim = principal.FindFirstValue("account_id")
             ?? principal.FindFirstValue("AccountId");

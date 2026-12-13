@@ -10,6 +10,27 @@ namespace ReceiptFish.Tests;
 public sealed class UsersControllerTests
 {
     [Fact]
+    public async Task GetAccessibleCompanies_UsesPrincipalAndReturnsScopedCompanies()
+    {
+        var service = new FakeUsersService { Companies = [new UserManagementCompany(7, "Company", true, false)] };
+        var controller = CreateController(service, "actor-1");
+        var result = await controller.GetAccessibleCompanies(42, CancellationToken.None);
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var companies = Assert.IsAssignableFrom<IReadOnlyList<UserManagementCompany>>(ok.Value);
+        Assert.Equal(7, Assert.Single(companies).CompanyId);
+        Assert.Equal("actor-1", service.LastActorId);
+    }
+
+    [Fact]
+    public async Task GetAccessibleCompanies_ReturnsForbidden_WhenActorClaimIsMissing()
+    {
+        var controller = CreateController(new FakeUsersService(), "actor-1");
+        controller.ControllerContext.HttpContext.User = new ClaimsPrincipal();
+        var result = await controller.GetAccessibleCompanies(42, CancellationToken.None);
+        Assert.IsType<ForbidResult>(result.Result);
+    }
+
+    [Fact]
     public async Task GetClientUsers_ReturnsOk_WhenCompanyExists()
     {
         var now = DateTimeOffset.UtcNow;
@@ -160,6 +181,21 @@ public sealed class UsersControllerTests
         Assert.Equal(403, forbidden.StatusCode);
     }
 
+    [Fact]
+    public async Task UpdateClientUser_ReturnsConflict_WhenMembershipIsAmbiguous()
+    {
+        var controller = CreateController(new FakeUsersService { ThrowMembershipConflict = true }, "actor-1");
+        var result = await controller.UpdateClientUser("user-1", new UpdateClientUserApiRequest
+        {
+            AccountId = 42,
+            CompanyId = 100,
+            Email = "client@example.com",
+            DisplayName = "Client"
+        }, CancellationToken.None);
+        var conflict = Assert.IsType<ConflictObjectResult>(result);
+        Assert.Equal(409, Assert.IsType<ProblemDetails>(conflict.Value).Status);
+    }
+
     private static UsersController CreateController(IUsersService service, string actorId)
     {
         var controller = new UsersController(service)
@@ -187,8 +223,17 @@ public sealed class UsersControllerTests
         public bool ThrowOnCreate { get; init; }
         public bool ThrowUnauthorizedOnCreate { get; init; }
         public bool ThrowUnauthorizedOnUpdate { get; init; }
+        public bool ThrowMembershipConflict { get; init; }
         public bool UpdateResult { get; init; }
         public string NextUserId { get; init; } = "user-1";
+        public IReadOnlyList<UserManagementCompany> Companies { get; init; } = Array.Empty<UserManagementCompany>();
+        public string? LastActorId { get; private set; }
+
+        public Task<IReadOnlyList<UserManagementCompany>> GetAccessibleCompaniesAsync(long accountId, string actorId, CancellationToken cancellationToken = default)
+        {
+            LastActorId = actorId;
+            return Task.FromResult(Companies);
+        }
 
         public Task<IReadOnlyList<ClientUserSummary>> GetClientUsersAsync(long accountId, long companyId, string actorId, CancellationToken cancellationToken = default)
         {
@@ -225,6 +270,10 @@ public sealed class UsersControllerTests
             if (ThrowUnauthorizedOnUpdate)
             {
                 throw new UnauthorizedAccessException($"User {request.ActorId} is forbidden.");
+            }
+            if (ThrowMembershipConflict)
+            {
+                throw new ClientMembershipException("Ambiguous membership.");
             }
 
             return Task.FromResult(UpdateResult);

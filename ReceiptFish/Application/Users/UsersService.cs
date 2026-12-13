@@ -8,6 +8,22 @@ namespace ReceiptFish.Web.Application.Users;
 
 public sealed class UsersService(IApplicationDbContext dbContext) : IUsersService
 {
+    public async Task<IReadOnlyList<UserManagementCompany>> GetAccessibleCompaniesAsync(long accountId, string actorId, CancellationToken cancellationToken = default)
+    {
+        await GetAccountantActorAsync(accountId, actorId, cancellationToken);
+        var scopes = await GetCompanyScopesAsync(accountId, actorId, cancellationToken);
+        var readableIds = scopes.Where(x => x.CanRead || x.IsAdministrator)
+            .Select(x => x.ScopeCompanyId!.Value).Distinct().ToList();
+        var adminIds = scopes.Where(x => x.IsAdministrator)
+            .Select(x => x.ScopeCompanyId!.Value).ToHashSet();
+        var companies = await dbContext.Companies.AsNoTracking()
+            .Where(x => x.AccountId == accountId && readableIds.Contains(x.CompanyId))
+            .OrderBy(x => x.Name)
+            .Select(x => new { x.CompanyId, x.Name, x.IsActive })
+            .ToListAsync(cancellationToken);
+        return companies.Select(x => new UserManagementCompany(x.CompanyId, x.Name, x.IsActive, adminIds.Contains(x.CompanyId))).ToList();
+    }
+
     public async Task<IReadOnlyList<ClientUserSummary>> GetClientUsersAsync(long accountId, long companyId, string actorId, CancellationToken cancellationToken = default)
     {
         await EnsureCompanyExistsAsync(accountId, companyId, cancellationToken);
@@ -26,7 +42,7 @@ public sealed class UsersService(IApplicationDbContext dbContext) : IUsersServic
                 membership => membership.ClientUserId,
                 user => user.Id,
                 (membership, user) => new { membership, user })
-            .Where(x => x.user.RoleType == RoleType.Client)
+            .Where(x => x.user.AccountId == accountId && x.user.RoleType == RoleType.Client)
             .OrderBy(x => x.user.DisplayName)
             .Select(x => new ClientUserSummary(
                 x.user.Id,
@@ -109,6 +125,21 @@ public sealed class UsersService(IApplicationDbContext dbContext) : IUsersServic
             return false;
         }
 
+        var memberships = await dbContext.ClientCompanyMemberships
+            .Where(x => x.AccountId == request.AccountId && x.ClientUserId == request.UserId)
+            .ToListAsync(cancellationToken);
+
+        if (memberships.Count != 1)
+        {
+            throw new ClientMembershipException("The client must have exactly one company membership before it can be updated.");
+        }
+
+        var membership = memberships[0];
+        if (!await CanWriteCompanyAsync(request.AccountId, membership.CompanyId, request.ActorId, cancellationToken))
+        {
+            throw new UnauthorizedAccessException($"User {actor.Id} does not have administrator access to the client's current company.");
+        }
+
         user.Email = request.Email;
         user.UserName = request.Email;
         user.NormalizedEmail = request.Email.ToUpperInvariant();
@@ -118,25 +149,7 @@ public sealed class UsersService(IApplicationDbContext dbContext) : IUsersServic
         user.IsActive = request.IsActive;
         user.UpdatedUtc = DateTimeOffset.UtcNow;
 
-        var membership = await dbContext.ClientCompanyMemberships
-            .SingleOrDefaultAsync(
-                x => x.AccountId == request.AccountId && x.ClientUserId == request.UserId,
-                cancellationToken);
-
-        if (membership is null)
-        {
-            dbContext.ClientCompanyMemberships.Add(new ClientCompanyMembership
-            {
-                AccountId = request.AccountId,
-                ClientUserId = request.UserId,
-                CompanyId = request.CompanyId,
-                CreatedUtc = DateTimeOffset.UtcNow
-            });
-        }
-        else
-        {
-            membership.CompanyId = request.CompanyId;
-        }
+        membership.CompanyId = request.CompanyId;
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -158,7 +171,7 @@ public sealed class UsersService(IApplicationDbContext dbContext) : IUsersServic
     {
         var actor = await dbContext.Users
             .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == actorId && x.AccountId == accountId, cancellationToken);
+            .SingleOrDefaultAsync(x => x.Id == actorId && x.AccountId == accountId && x.IsActive, cancellationToken);
 
         if (actor is null)
         {
@@ -177,18 +190,14 @@ public sealed class UsersService(IApplicationDbContext dbContext) : IUsersServic
     {
         var scopes = await GetCompanyScopesAsync(accountId, actorId, cancellationToken);
 
-        return scopes.Any(x =>
-            x.IsAdministrator ||
-            (x.ScopeCompanyId == companyId && x.CanRead));
+        return scopes.Any(x => x.ScopeCompanyId == companyId && (x.IsAdministrator || x.CanRead));
     }
 
     private async Task<bool> CanWriteCompanyAsync(long accountId, long companyId, string actorId, CancellationToken cancellationToken)
     {
         var scopes = await GetCompanyScopesAsync(accountId, actorId, cancellationToken);
 
-        return scopes.Any(x =>
-            x.IsAdministrator ||
-            (x.ScopeCompanyId == companyId && x.CanWrite));
+        return scopes.Any(x => x.ScopeCompanyId == companyId && x.IsAdministrator);
     }
 
     private async Task<List<UserPermissionScope>> GetCompanyScopesAsync(long accountId, string actorId, CancellationToken cancellationToken)

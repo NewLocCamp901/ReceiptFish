@@ -1,0 +1,96 @@
+@page "/checkout"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Text.Json
+@using ReceiptFish.Web.Application.Onboarding
+@using ReceiptFish.Web.Infrastructure.Persistence.Enums
+@inject IOnboardingService OnboardingService
+@inject NavigationManager Navigation
+
+<PageTitle>Checkout</PageTitle>
+
+<h1>Checkout</h1>
+
+@if (draft is null)
+{
+    <p>Select a valid registration draft before checkout.</p>
+    <a href="/register">Return to Registration</a>
+}
+else
+{
+    <dl>
+        <dt>Registrant</dt><dd>@draft.RegistrantName</dd>
+        <dt>Firm</dt><dd>@draft.FirmName</dd>
+        <dt>Email</dt><dd>@draft.Email</dd>
+        <dt>Plan</dt><dd>@draft.SelectedSubscriptionPlaceholder</dd>
+        <dt>Billing</dt><dd>@BillingAddress</dd>
+    </dl>
+
+    <button type="button" @onclick="CompletePurchaseAsync">Complete Purchase</button>
+    <a href="/register">Cancel</a>
+}
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p role="alert">@message</p>
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public long? DraftId { get; set; }
+
+    private RegistrationDraftSummary? draft;
+    private string message = string.Empty;
+
+    private string BillingAddress
+    {
+        get
+        {
+            if (draft is null) return string.Empty;
+            try
+            {
+                using var document = JsonDocument.Parse(draft.BillingAddressJson);
+                return document.RootElement.TryGetProperty("address", out var address)
+                    ? address.GetString() ?? string.Empty
+                    : draft.BillingAddressJson;
+            }
+            catch
+            {
+                return draft.BillingAddressJson;
+            }
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (DraftId.HasValue)
+        {
+            draft = await OnboardingService.GetRegistrationDraftAsync(DraftId.Value);
+        }
+    }
+
+    private async Task CompletePurchaseAsync()
+    {
+        message = string.Empty;
+        if (draft is null) return;
+
+        try
+        {
+            await OnboardingService.CreateSubscriptionCheckoutAttemptAsync(new CreateSubscriptionCheckoutAttemptRequest(
+                draft.RegistrationDraftId,
+                "Stripe",
+                null,
+                null,
+                39.99m,
+                "USD",
+                SubscriptionCheckoutAttemptStatus.Initiated,
+                null));
+
+            message = "Checkout is ready, but the payment provider is not configured. No payment was processed.";
+        }
+        catch (Exception)
+        {
+            message = "The checkout attempt could not be created. Please try again.";
+        }
+    }
+}

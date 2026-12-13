@@ -333,15 +333,117 @@ Implemented the next dashboard functional vertical:
   - Added `UploadsServiceTests` for validation, permissions, persistence, points, and idempotency.
   - Added `UploadsControllerTests` for principal and forbidden behavior.
 
+## 19) Dashboard search/edit vertical implemented
+Implemented the search/edit dashboard vertical:
+
+- **Application search/edit contracts**
+  - Added `ISearchEditService` with search, detail, metadata update, edited-image intent, and edited-image finalize operations.
+  - Added scoped read/write authorization for Accountant and Client roles.
+  - Added 5 MB and supported content-type validation for edited-image finalization path.
+- **API surface**
+  - Added authenticated `SearchEditController` endpoints:
+    - `GET /api/search-edit/images`
+    - `GET /api/search-edit/images/{imageId}`
+    - `PUT /api/search-edit/images/{imageId}/metadata`
+    - `POST /api/search-edit/images/{imageId}/edited-intents`
+    - `POST /api/search-edit/images/{imageId}/edited-finalize`
+  - Added forbidden/not-found and validation response handling.
+- **Persistence behavior**
+  - Added edited-image finalization flow that creates a new `Image` record with `SourceType=Edited`.
+  - Added `ImageRevision` persistence linking prior/new object keys and revision notes.
+- **Blazor page**
+  - Added authorized Interactive Server `/dashboard/search-edit` page.
+  - Added query, row selection, metadata update, and edited finalize interactions.
+- **Tests**
+  - Added `SearchEditServiceTests` for scope filtering, write authorization, and revision creation.
+  - Added `SearchEditControllerTests` for principal, forbidden, and not-found behavior.
+
+## 20) Dashboard reports vertical implemented
+Implemented the reports dashboard vertical:
+
+- **Application reports contracts**
+  - Added `IReportsService` and summary DTOs for company activity, user activity, and monthly upload points.
+  - Added scoped authorization filtering for Accountant and Client roles.
+  - Added date-range validation and monthly bucket selection logic.
+- **API surface**
+  - Added authenticated `ReportsController` endpoint:
+    - `GET /api/reports/summary`
+  - Added forbidden and validation response handling.
+- **Blazor page**
+  - Added authorized Interactive Server `/dashboard/reports` page.
+  - Added date-range and optional company filters plus company/user/points summary tables.
+- **Tests**
+  - Added `ReportsServiceTests` for scope filtering, unauthorized company filtering, and monthly points range behavior.
+  - Added `ReportsControllerTests` for principal, forbidden, validation, and success response behavior.
+
+## 21) Dashboard intake status feed implemented
+Implemented inbound processing visibility in the dashboard:
+
+- **Application intake contracts/service**
+  - Added `IIntakeStatusService` and feed models for unified email/SMS status items.
+  - Implemented scoped authorization filtering for Accountant and Client roles.
+  - Added bounded feed retrieval (`take` clamp) and cross-channel ordering by received time.
+- **API surface**
+  - Added authenticated `IntakeStatusController` endpoint:
+    - `GET /api/intake-status/feed`
+  - Added principal-based actor resolution and forbidden handling.
+- **Blazor integration**
+  - Updated authorized Interactive Server `/dashboard/reports` page.
+  - Added inbound intake status table rendering alongside report summaries.
+- **Tests**
+  - Added `IntakeStatusServiceTests` for scope filtering, unauthorized company filtering, and channel ordering.
+  - Added `IntakeStatusControllerTests` for principal/forbidden/success behavior.
+
+## 22) SQL-provider reports and intake-status integration coverage completed
+- Added `SqlServerIntegrationTests` coverage for reports date-range filtering, monthly upload points, and company permission boundaries.
+- Added SQL Server coverage for intake-status scope filtering and email/SMS cross-channel newest-first ordering.
+- Fixed `ReportsService` monthly-year-range filtering to use SQL-translatable string range predicates.
+- Validation completed:
+  - Test project build succeeded.
+  - Reports and intake-status integration tests passed: 2/2.
+
+## 23) Blazor navigation and role-visibility workflow completed
+- Added cascading authentication and `AuthorizeRouteView` handling to the Blazor router.
+- Added shared role-aware dashboard navigation for Accountant and Client users.
+- Replaced duplicated dashboard links on Upload, Search/Edit, and Reports pages.
+- Added Accountant-authorized `/dashboard/companies` and `/dashboard/users` management pages backed by existing application services.
+- Added route discovery, dashboard authorization, management-role, and tab-visibility tests.
+
+## 24) Public Blazor page workflows completed
+- Replaced the landing template with ReceiptFish navigation and a How-It-Works demo dialog.
+- Added `/login` using existing Identity sign-in validation and dashboard redirect behavior.
+- Added `/register` with registration-draft creation and checkout-pending transition.
+- Added `/checkout` with draft preloading and a provider-safe checkout attempt placeholder.
+- Added page-lifetime demo routes:
+  - `/demo/upload`
+  - `/demo/email`
+  - `/demo/text`
+- Added public-route discovery and `[AllowAnonymous]` coverage to `PageNavigationTests`.
+
+## 25) Login, logout, and password-reset UI completed
+- Added `/forgot-password` with non-disclosing password-reset start behavior using `UserManager`.
+- Added `/logout` with authenticated sign-out and landing-page redirect.
+- Added the Forgot Password link to `/login`.
+- Added Log Out to shared dashboard navigation.
+- Extended `PageNavigationTests` for forgot-password, logout, public, and authorized route metadata.
+
+## 26) Credential-free Stripe/Twilio provider scaffold completed
+- Added strongly typed `StripeProviderOptions` and `TwilioProviderOptions` configuration sections.
+- Added provider application contracts for Stripe checkout sessions and Twilio SMS sending.
+- Added disabled-safe provider implementations that return no live result while providers are disabled.
+- Registered both providers and non-secret configuration defaults in application infrastructure.
+- Added `GET /api/providers/status` plus credential-safe 503 seams for Stripe checkout and Twilio SMS operations.
+- Added `ProviderScaffoldTests` for disabled provider behavior and status reporting.
+
 ## Resume Point
 - Last completed implementation step:
-  - Dashboard upload vertical and supporting API/storage seam.
+  - Credential-free Stripe/Twilio provider scaffold.
 - Last completed validation step:
-  - Workspace build succeeded.
-  - Upload service/controller suites passed: 11/11.
+  - Test project build succeeded.
+  - `ProviderScaffoldTests` passed: 4/4.
 
 ## Next Action (for new session)
-1. Implement dashboard search/edit vertical with authorized image search and metadata update.
-2. Add edited-image upload intent/finalization and `ImageRevision` persistence.
-3. Integrate role-aware `/dashboard/search-edit` Blazor page.
-4. Add 5 MB/search/permission integration coverage.
+1. Add real Stripe SDK checkout/session/webhook implementation when Stripe credentials are available.
+2. Add real Twilio SDK SMS and inbound webhook/signature implementation when Twilio credentials are available.
+3. Add richer workflow tests and rendered interaction coverage for public and dashboard pages.
+4. Push migrations to Everleap SQL Server after the new connection secret is configured by the user.

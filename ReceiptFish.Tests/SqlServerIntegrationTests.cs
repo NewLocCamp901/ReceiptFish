@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using ReceiptFish.Web.Application.Companies;
+using ReceiptFish.Web.Application.IntakeStatus;
 using ReceiptFish.Web.Application.Onboarding;
+using ReceiptFish.Web.Application.Reports;
 using ReceiptFish.Web.Application.Users;
 using ReceiptFish.Web.Infrastructure.Identity;
 using ReceiptFish.Web.Infrastructure.Persistence;
@@ -694,6 +696,301 @@ public sealed class SqlServerIntegrationTests
             Assert.Equal("client.updated@receiptfish.local", user.Email);
             Assert.False(user.IsActive);
             Assert.Equal(companyB.CompanyId, membership.CompanyId);
+        }
+        finally
+        {
+            await using var cleanupContext = CreateContext(connectionString);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ReportsService_DateRangeAndPermissionScope_WorkAgainstSqlServerProvider()
+    {
+        var databaseName = $"ReceiptFishReportsWorkflow_{Guid.NewGuid():N}";
+        var connectionString = BuildLocalDbConnectionString(databaseName);
+
+        try
+        {
+            await using (var setupContext = CreateContext(connectionString))
+            {
+                await setupContext.Database.MigrateAsync();
+            }
+
+            await using var context = CreateContext(connectionString);
+            var now = DateTimeOffset.UtcNow;
+            var account = new Account
+            {
+                Name = "Reports SQL Account",
+                FirmName = "Reports SQL Firm",
+                SubscriptionStatus = "Active",
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Accounts.Add(account);
+            await context.SaveChangesAsync();
+
+            var companyA = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "Readable Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            var companyB = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "Forbidden Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Companies.AddRange(companyA, companyB);
+            await context.SaveChangesAsync();
+
+            var actor = new ApplicationUser
+            {
+                AccountId = account.AccountId,
+                RoleType = RoleType.Accountant,
+                DisplayName = "Reports Accountant",
+                Email = "reports.sql@receiptfish.local",
+                UserName = "reports.sql@receiptfish.local",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Users.Add(actor);
+            await context.SaveChangesAsync();
+
+            context.UserPermissionScopes.Add(new UserPermissionScope
+            {
+                AccountId = account.AccountId,
+                UserId = actor.Id,
+                ScopeType = PermissionScopeType.Company,
+                ScopeCompanyId = companyA.CompanyId,
+                IsAdministrator = false,
+                CanRead = true,
+                CanWrite = false,
+                CanDelete = false,
+                CreatedUtc = now
+            });
+
+            context.Images.AddRange(
+                new Image
+                {
+                    AccountId = account.AccountId,
+                    CompanyId = companyA.CompanyId,
+                    UploadedByUserId = actor.Id,
+                    SourceType = ImageSourceType.WebUpload,
+                    FileName = "inside.pdf",
+                    ContentType = "application/pdf",
+                    FileSizeBytes = 1500,
+                    StorageProvider = "Local",
+                    ObjectKey = "inside.pdf",
+                    BucketName = "local",
+                    UploadedUtc = now.AddDays(-2),
+                    CreatedUtc = now,
+                    UpdatedUtc = now
+                },
+                new Image
+                {
+                    AccountId = account.AccountId,
+                    CompanyId = companyA.CompanyId,
+                    UploadedByUserId = actor.Id,
+                    SourceType = ImageSourceType.WebUpload,
+                    FileName = "outside.pdf",
+                    ContentType = "application/pdf",
+                    FileSizeBytes = 999,
+                    StorageProvider = "Local",
+                    ObjectKey = "outside.pdf",
+                    BucketName = "local",
+                    UploadedUtc = now.AddDays(-20),
+                    CreatedUtc = now,
+                    UpdatedUtc = now
+                },
+                new Image
+                {
+                    AccountId = account.AccountId,
+                    CompanyId = companyB.CompanyId,
+                    UploadedByUserId = actor.Id,
+                    SourceType = ImageSourceType.WebUpload,
+                    FileName = "forbidden.pdf",
+                    ContentType = "application/pdf",
+                    FileSizeBytes = 500,
+                    StorageProvider = "Local",
+                    ObjectKey = "forbidden.pdf",
+                    BucketName = "local",
+                    UploadedUtc = now.AddDays(-2),
+                    CreatedUtc = now,
+                    UpdatedUtc = now
+                });
+
+            context.UploadPointsMonthlies.Add(new UploadPointsMonthly
+            {
+                AccountId = account.AccountId,
+                YearMonth = now.ToString("yyyy-MM"),
+                PointsTotal = 2,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            });
+
+            await context.SaveChangesAsync();
+
+            var service = new ReportsService(context);
+            var summary = await service.GetSummaryAsync(new ReportsSummaryRequest(
+                account.AccountId,
+                actor.Id,
+                now.AddDays(-7),
+                now,
+                companyA.CompanyId));
+
+            Assert.Single(summary.CompanyActivity);
+            Assert.Equal(companyA.CompanyId, summary.CompanyActivity[0].CompanyId);
+            Assert.Equal(1, summary.CompanyActivity[0].ImagesUploaded);
+            Assert.Single(summary.UserActivity);
+            Assert.Equal(2, summary.TotalUploadPoints);
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetSummaryAsync(
+                new ReportsSummaryRequest(account.AccountId, actor.Id, now.AddDays(-7), now, companyB.CompanyId)));
+        }
+        finally
+        {
+            await using var cleanupContext = CreateContext(connectionString);
+            await cleanupContext.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task IntakeStatus_ScopeAndCrossChannelOrdering_WorkAgainstSqlServerProvider()
+    {
+        var databaseName = $"ReceiptFishIntakeWorkflow_{Guid.NewGuid():N}";
+        var connectionString = BuildLocalDbConnectionString(databaseName);
+
+        try
+        {
+            await using (var setupContext = CreateContext(connectionString))
+            {
+                await setupContext.Database.MigrateAsync();
+            }
+
+            await using var context = CreateContext(connectionString);
+            var now = DateTimeOffset.UtcNow;
+            var account = new Account
+            {
+                Name = "Intake SQL Account",
+                FirmName = "Intake SQL Firm",
+                SubscriptionStatus = "Active",
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Accounts.Add(account);
+            await context.SaveChangesAsync();
+
+            var companyA = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "Readable Intake Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+            var companyB = new Company
+            {
+                AccountId = account.AccountId,
+                Name = "Forbidden Intake Company",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Companies.AddRange(companyA, companyB);
+            await context.SaveChangesAsync();
+
+            var actor = new ApplicationUser
+            {
+                AccountId = account.AccountId,
+                RoleType = RoleType.Accountant,
+                DisplayName = "Intake Accountant",
+                Email = "intake.sql@receiptfish.local",
+                UserName = "intake.sql@receiptfish.local",
+                IsActive = true,
+                CreatedUtc = now,
+                UpdatedUtc = now
+            };
+
+            context.Users.Add(actor);
+            await context.SaveChangesAsync();
+
+            context.UserPermissionScopes.Add(new UserPermissionScope
+            {
+                AccountId = account.AccountId,
+                UserId = actor.Id,
+                ScopeType = PermissionScopeType.Company,
+                ScopeCompanyId = companyA.CompanyId,
+                IsAdministrator = false,
+                CanRead = true,
+                CanWrite = false,
+                CanDelete = false,
+                CreatedUtc = now
+            });
+
+            context.InboundEmailMessages.Add(new InboundEmailMessage
+            {
+                AccountId = account.AccountId,
+                ResolvedCompanyId = companyA.CompanyId,
+                SenderEmail = "new@receiptfish.local",
+                Subject = "Newest email",
+                BodyText = "Email body",
+                ProcessingStatus = "Processed",
+                ReceivedUtc = now.AddMinutes(-5),
+                ProcessedUtc = now.AddMinutes(-4)
+            });
+
+            context.InboundSmsMessages.AddRange(
+                new InboundSmsMessage
+                {
+                    AccountId = account.AccountId,
+                    ResolvedCompanyId = companyA.CompanyId,
+                    SenderPhoneNumber = "+15550001111",
+                    MessageBody = "Older SMS",
+                    MediaCount = 1,
+                    ProcessingStatus = "Processed",
+                    ReceivedUtc = now.AddMinutes(-20),
+                    ProcessedUtc = now.AddMinutes(-19)
+                },
+                new InboundSmsMessage
+                {
+                    AccountId = account.AccountId,
+                    ResolvedCompanyId = companyB.CompanyId,
+                    SenderPhoneNumber = "+15550002222",
+                    MessageBody = "Forbidden SMS",
+                    MediaCount = 1,
+                    ProcessingStatus = "Processed",
+                    ReceivedUtc = now,
+                    ProcessedUtc = now
+                });
+
+            await context.SaveChangesAsync();
+
+            var service = new IntakeStatusService(context);
+            var feed = await service.GetFeedAsync(new IntakeStatusFeedRequest(
+                account.AccountId,
+                actor.Id,
+                companyA.CompanyId,
+                50));
+
+            Assert.Equal(2, feed.Count);
+            Assert.Equal("Email", feed[0].Channel);
+            Assert.Equal("Sms", feed[1].Channel);
+            Assert.All(feed, item => Assert.Equal(companyA.CompanyId, item.CompanyId));
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetFeedAsync(
+                new IntakeStatusFeedRequest(account.AccountId, actor.Id, companyB.CompanyId, 50)));
         }
         finally
         {

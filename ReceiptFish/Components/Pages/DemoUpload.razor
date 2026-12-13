@@ -1,0 +1,55 @@
+@page "/demo/upload"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Components.Forms
+
+<PageTitle>Demo Upload</PageTitle>
+<h1>Demo Upload</h1>
+
+<label>Company</label>
+<InputSelect @bind-Value="company">
+    <option>Company A</option>
+    <option>Company Z</option>
+</InputSelect>
+
+<label>Note</label>
+<InputText @bind-Value="note" />
+
+<InputFile OnChange="SelectFileAsync" accept=".jpg,.jpeg,.png,.pdf" />
+<button type="button" @onclick="SaveAsync">Save</button>
+
+<table>
+    <thead><tr><th>File Name</th><th>Description</th><th>Size (MB)</th><th>Date</th></tr></thead>
+    <tbody>
+        <tr><td>sample-receipt.jpg</td><td>Lunch sample</td><td>0.4</td><td>@DateTimeOffset.UtcNow.AddDays(-1).ToLocalTime().ToString("d")</td></tr>
+        <tr><td>office-supply.png</td><td>Office sample</td><td>0.7</td><td>@DateTimeOffset.UtcNow.AddDays(-2).ToLocalTime().ToString("d")</td></tr>
+        @foreach (var row in rows)
+        {
+            <tr><td>@row.FileName</td><td>@row.Note</td><td>@((row.SizeBytes / 1048576d).ToString("0.##"))</td><td>@row.Date.ToString("d")</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string company = "Company A";
+    private string note = string.Empty;
+    private IBrowserFile? selectedFile;
+    private readonly List<DemoRow> rows = new();
+
+    private Task SelectFileAsync(InputFileChangeEventArgs args)
+    {
+        selectedFile = args.File;
+        return Task.CompletedTask;
+    }
+
+    private Task SaveAsync()
+    {
+        if (selectedFile is not null)
+        {
+            rows.Add(new DemoRow(selectedFile.Name, note, selectedFile.Size, DateTimeOffset.UtcNow));
+        }
+        return Task.CompletedTask;
+    }
+
+    private sealed record DemoRow(string FileName, string Note, long SizeBytes, DateTimeOffset Date);
+}

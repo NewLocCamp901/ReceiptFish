@@ -1,0 +1,138 @@
+@page "/dashboard/users"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Accountant")]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using ReceiptFish.Web.Application.Companies
+@using ReceiptFish.Web.Application.Users
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ICompaniesService CompaniesService
+@inject IUsersService UsersService
+
+<PageTitle>Dashboard Users</PageTitle>
+
+<h1>Users</h1>
+<DashboardNavigation />
+
+<div>
+    <label>Company</label>
+    <InputSelect @bind-Value="selectedCompanyId" @bind:after="LoadUsersAsync">
+        <option value="0">Select a company</option>
+        @foreach (var company in companies)
+        {
+            <option value="@company.CompanyId">@company.Name</option>
+        }
+    </InputSelect>
+</div>
+<div>
+    <label>Email</label>
+    <InputText @bind-Value="email" />
+</div>
+<div>
+    <label>Display name</label>
+    <InputText @bind-Value="displayName" />
+</div>
+<div>
+    <label>Phone</label>
+    <InputText @bind-Value="phoneNumber" />
+</div>
+<button @onclick="SaveAsync">Save Client</button>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p>@message</p>
+}
+
+<table>
+    <thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Active</th></tr></thead>
+    <tbody>
+        @foreach (var user in users)
+        {
+            <tr @onclick="() => SelectUser(user)" style="cursor:pointer">
+                <td>@user.UserId</td><td>@user.DisplayName</td><td>@user.Email</td><td>@user.PhoneNumber</td><td>@user.IsActive</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private long selectedCompanyId;
+    private string? selectedUserId;
+    private string email = string.Empty;
+    private string displayName = string.Empty;
+    private string phoneNumber = string.Empty;
+    private bool isActive = true;
+    private string message = string.Empty;
+    private readonly List<CompanySummary> companies = new();
+    private readonly List<ClientUserSummary> users = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        actorId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var accountClaim = state.User.FindFirstValue("account_id") ?? state.User.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId) || string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated accountant account could not be resolved.";
+            return;
+        }
+
+        foreach (var company in await CompaniesService.GetCompaniesAsync(accountId, actorId)) companies.Add(company);
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        users.Clear();
+        if (actorId is null || selectedCompanyId <= 0) return;
+        foreach (var user in await UsersService.GetClientUsersAsync(accountId, selectedCompanyId, actorId)) users.Add(user);
+    }
+
+    private async Task SelectCompanyAsync(ChangeEventArgs args)
+    {
+        if (long.TryParse(args.Value?.ToString(), out var companyId))
+        {
+            selectedCompanyId = companyId;
+            await LoadUsersAsync();
+        }
+    }
+
+    private void SelectUser(ClientUserSummary user)
+    {
+        selectedUserId = user.UserId;
+        selectedCompanyId = user.CompanyId;
+        email = user.Email;
+        displayName = user.DisplayName;
+        phoneNumber = user.PhoneNumber ?? string.Empty;
+        isActive = user.IsActive;
+    }
+
+    private async Task SaveAsync()
+    {
+        message = string.Empty;
+        if (actorId is null) { message = "The authenticated user could not be resolved."; return; }
+        if (selectedCompanyId <= 0) { message = "Select a company."; return; }
+
+        try
+        {
+            if (selectedUserId is null)
+            {
+                await UsersService.CreateClientUserAsync(new CreateClientUserRequest(accountId, selectedCompanyId, actorId, email, displayName, phoneNumber, isActive));
+                message = "Client created.";
+            }
+            else
+            {
+                await UsersService.UpdateClientUserAsync(new UpdateClientUserRequest(selectedUserId, accountId, selectedCompanyId, actorId, email, displayName, phoneNumber, isActive));
+                message = "Client updated.";
+            }
+            await LoadUsersAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "You do not have permission to manage users for this company.";
+        }
+    }
+}

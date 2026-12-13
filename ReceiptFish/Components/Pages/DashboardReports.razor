@@ -1,0 +1,195 @@
+@page "/dashboard/reports"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using ReceiptFish.Web.Application.Reports
+@using ReceiptFish.Web.Application.IntakeStatus
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IReportsService ReportsService
+@inject IIntakeStatusService IntakeStatusService
+
+<PageTitle>Dashboard Reports</PageTitle>
+
+<h1>Reports</h1>
+
+<DashboardNavigation />
+
+<div>
+    <label>From</label>
+    <InputDate @bind-Value="fromDate" />
+</div>
+<div>
+    <label>To</label>
+    <InputDate @bind-Value="toDate" />
+</div>
+<div>
+    <label>Company ID (optional)</label>
+    <InputNumber @bind-Value="companyId" />
+</div>
+<button @onclick="LoadSummaryAsync">Run report</button>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p>@message</p>
+}
+
+@if (summary is not null)
+{
+    <h2>Upload Points</h2>
+    <p>Total: @summary.TotalUploadPoints</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Year-Month</th>
+                <th>Points</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in summary.MonthlyUploadPoints)
+            {
+                <tr>
+                    <td>@p.YearMonth</td>
+                    <td>@p.PointsTotal</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>Company Activity</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Company</th>
+                <th>Images</th>
+                <th>Total MB</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in summary.CompanyActivity)
+            {
+                <tr>
+                    <td>@c.CompanyName (@c.CompanyId)</td>
+                    <td>@c.ImagesUploaded</td>
+                    <td>@((c.TotalBytes / 1048576d).ToString("0.##"))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>User Activity</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Email</th>
+                <th>Images</th>
+                <th>Total MB</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in summary.UserActivity)
+            {
+                <tr>
+                    <td>@u.DisplayName</td>
+                    <td>@u.Email</td>
+                    <td>@u.ImagesUploaded</td>
+                    <td>@((u.TotalBytes / 1048576d).ToString("0.##"))</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h2>Inbound Intake Status</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Channel</th>
+                <th>Company</th>
+                <th>Sender</th>
+                <th>Status</th>
+                <th>Received</th>
+                <th>Processed</th>
+                <th>Preview</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in intakeFeed)
+            {
+                <tr>
+                    <td>@item.Channel</td>
+                    <td>@item.CompanyId</td>
+                    <td>@item.Sender</td>
+                    <td>@item.ProcessingStatus</td>
+                    <td>@item.ReceivedUtc.ToLocalTime().ToString("g")</td>
+                    <td>@(item.ProcessedUtc?.ToLocalTime().ToString("g") ?? "-")</td>
+                    <td>@item.PreviewText</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private DateTime fromDate = DateTime.UtcNow.Date.AddDays(-30);
+    private DateTime toDate = DateTime.UtcNow.Date;
+    private long? companyId;
+    private string message = string.Empty;
+    private ReportsSummaryResponse? summary;
+    private IReadOnlyList<IntakeStatusItem> intakeFeed = Array.Empty<IntakeStatusItem>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var principal = state.User;
+        actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var accountClaim = principal.FindFirstValue("account_id")
+            ?? principal.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId))
+        {
+            message = "The authenticated user does not have a valid account claim.";
+            return;
+        }
+
+        await LoadSummaryAsync();
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated user could not be resolved.";
+            return;
+        }
+
+        try
+        {
+            summary = await ReportsService.GetSummaryAsync(new ReportsSummaryRequest(
+                accountId,
+                actorId,
+                DateTime.SpecifyKind(fromDate, DateTimeKind.Utc),
+                DateTime.SpecifyKind(toDate, DateTimeKind.Utc).AddDays(1).AddTicks(-1),
+                companyId));
+
+            intakeFeed = await IntakeStatusService.GetFeedAsync(new IntakeStatusFeedRequest(
+                accountId,
+                actorId,
+                companyId,
+                50));
+
+            message = $"Report generated for {summary.FromUtc:yyyy-MM-dd} to {summary.ToUtc:yyyy-MM-dd}.";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+        {
+            summary = null;
+            intakeFeed = Array.Empty<IntakeStatusItem>();
+            message = ex.Message;
+        }
+    }
+}

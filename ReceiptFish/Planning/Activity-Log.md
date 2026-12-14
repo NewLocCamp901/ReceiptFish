@@ -114,41 +114,55 @@ Added onboarding application service and API endpoints:
   - `Planning/Activity-Log.md` (this file)
 - Web app infrastructure/database:
   - `Infrastructure/Persistence/*` (entities/configs/enums)
-  - `Infrastructure/Identity/ApplicationUser.cs`
-  - `Infrastructure/Persistence/AppDbContext.cs`
+  - `Infrastructure/Identity/*`
+  - `Infrastructure/Bootstrap/*`
+  - `Infrastructure/Providers/*`
+  - `Infrastructure/DependencyInjection.cs`
   - `Migrations/*`
-- Bootstrap:
-  - `Infrastructure/Bootstrap/BootstrapAdminOptions.cs`
-  - `Infrastructure/Bootstrap/BootstrapAdminHostedService.cs`
 - Application:
   - `Application/Onboarding/*`
+  - `Application/Companies/*`
+  - `Application/Users/*`
+  - `Application/Uploads/*`
+  - `Application/SearchEdit/*`
+  - `Application/Reports/*`
+  - `Application/IntakeStatus/*`
+  - `Application/Providers/*`
   - `Application/Abstractions/IApplicationDbContext.cs`
   - `Application/DependencyInjection.cs`
 - API:
   - `Controllers/OnboardingController.cs`
+  - `Controllers/CompaniesController.cs`
+  - `Controllers/UsersController.cs`
+  - `Controllers/UploadsController.cs`
+  - `Controllers/SearchEditController.cs`
+  - `Controllers/ReportsController.cs`
+  - `Controllers/IntakeStatusController.cs`
+  - `Controllers/ProvidersController.cs`
   - `Onboarding.http`
+- Blazor UI:
+  - `Components/Routes.razor`
+  - `Components/DashboardNavigationPolicy.cs`
+  - `Components/Pages/*`
 - Tests:
   - `ReceiptFish.Tests/ArchitectureSmokeTests.cs`
   - `ReceiptFish.Tests/SqlServerIntegrationTests.cs`
-  - `ReceiptFish.Tests/OnboardingServiceTests.cs`
-  - `ReceiptFish.Tests/OnboardingControllerTests.cs`
+  - `ReceiptFish.Tests/*Tests.cs`
 
 ## Current State
 - Database plan phases 1–7 are implemented and checkpoint-validated.
 - Bootstrap seeding scaffold is implemented and disabled by default.
-- Onboarding service + API endpoints are implemented with passing targeted tests.
-- Planning docs and deployment runbook have been updated to reflect implementation and operational steps.
+- Onboarding, companies/users management, scoped authorization hardening, identity/auth policies, and dashboard/public Blazor workflows are implemented through step 27.
+- Credential-free Stripe/Twilio provider scaffold is implemented with disabled-safe behavior and status endpoints.
+- Post-merge package warning/vulnerability remediation is completed.
+- Planning docs and deployment runbook reflect implementation and operational steps through the remediation update.
 
 ## Resume Point
-- Last completed implementation step: onboarding API + service + tests, including HTTP request file (`Onboarding.http`).
+- Last completed implementation step: post-merge warning and vulnerability remediation (`Step 27`).
 - Last completed validation step:
-  - solution/project builds succeeded after changes;
-  - targeted test suites passed for:
-    - `ArchitectureSmokeTests`
-    - `SqlServerIntegrationTests`
-    - `OnboardingServiceTests`
-    - `OnboardingControllerTests`.
-- Effective stop point: implementation is ready to proceed from onboarding into next functional module work.
+  - `dotnet build .\ReceiptFish.slnx` succeeded with 0 warnings;
+  - `dotnet list .\ReceiptFish.slnx package --vulnerable --include-transitive` reported no vulnerable packages.
+- Effective stop point: implementation is ready to proceed to real Stripe/Twilio provider integrations when credentials are available.
 
 ## 10) Onboarding read/query and status transition implementation completed
 Extended onboarding vertical beyond create-only flows:
@@ -435,12 +449,24 @@ Implemented inbound processing visibility in the dashboard:
 - Added `GET /api/providers/status` plus credential-safe 503 seams for Stripe checkout and Twilio SMS operations.
 - Added `ProviderScaffoldTests` for disabled provider behavior and status reporting.
 
+## 27) Post-merge warning and vulnerability remediation completed
+- Upgraded `Microsoft.AspNetCore.Identity.EntityFrameworkCore` from `10.0.0` to `10.0.16` in:
+  - `ReceiptFish/ReceiptFish.csproj`
+  - `ReceiptFish.Infrastructure/ReceiptFish.Infrastructure.csproj`
+- Removed redundant `System.Security.Cryptography.Xml` package reference from `ReceiptFish.Infrastructure.csproj` (resolved `NU1510`).
+- Added explicit package pin in `ReceiptFish.Infrastructure.csproj`:
+  - `System.Security.Cryptography.Pkcs` version `9.0.23`
+  - Resolved transitive `NU1902` / `NU1903` advisories tied to older `9.0.4`.
+- Validation completed:
+  - `dotnet build .\ReceiptFish.slnx` succeeded with **0 warnings**.
+  - `dotnet list .\ReceiptFish.slnx package --vulnerable --include-transitive` reported **no vulnerable packages**.
+
 ## Resume Point
 - Last completed implementation step:
-  - Credential-free Stripe/Twilio provider scaffold.
+  - Post-merge warning and vulnerability remediation (`Step 27`).
 - Last completed validation step:
-  - Test project build succeeded.
-  - `ProviderScaffoldTests` passed: 4/4.
+  - Solution build succeeded with `0` warnings.
+  - Vulnerability scan reported no vulnerable packages across all projects.
 
 ## Next Action (for new session)
 1. Add real Stripe SDK checkout/session/webhook implementation when Stripe credentials are available.

@@ -3,6 +3,7 @@
 ## Project Guidelines
 - ReceiptFish domain requirements: only two roles (Accountant, Client); clients are grouped by Company as an organizational construct (not a role); multiple accountants may share clients; only accountants can access management settings and billing information.
 - Registration creates an Account from registrant name and firm; AccountId is the tenancy key for associated accountants/users; hosting target is Everleap.com; inbound email processing extracts attachments and subject/body text and maps sender emails to Account and Company.
+- Log implementation progress in `ReceiptFish/Planning/Activity-Log.md`, include resume point, and record explicit next-step strategy notes (including Stripe local testing strategy).
 
 ## Role and Permission Rules
 - Registrant + subscriber becomes Accountant with Administrator permissions.

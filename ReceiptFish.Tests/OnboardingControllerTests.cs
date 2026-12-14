@@ -333,5 +333,8 @@ public sealed class OnboardingControllerTests
 
             return Task.FromResult(PaymentResult);
         }
+
+        public Task<OnboardingCompletionResult?> ProcessCheckoutPaymentResultFromProviderAsync(ProcessCheckoutPaymentResultFromProviderRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult<OnboardingCompletionResult?>(PaymentResult);
     }
 }

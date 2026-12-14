@@ -454,6 +454,67 @@ public sealed class OnboardingServiceTests
             null)));
     }
 
+    [Fact]
+    public async Task ProcessCheckoutPaymentResultFromProviderAsync_ReturnsNull_WhenNoAttemptMatchesIdentifiers()
+    {
+        await using var context = CreateContext();
+        var service = new OnboardingService(context);
+
+        var result = await service.ProcessCheckoutPaymentResultFromProviderAsync(
+            new ProcessCheckoutPaymentResultFromProviderRequest(
+                "Stripe",
+                "sess_missing",
+                "pi_missing",
+                SubscriptionCheckoutAttemptStatus.Succeeded,
+                null));
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task ProcessCheckoutPaymentResultFromProviderAsync_ProvisionsTenant_WhenSucceeded()
+    {
+        await using var context = CreateContext();
+        var service = new OnboardingService(context);
+
+        var draftId = await service.CreateRegistrationDraftAsync(new CreateRegistrationDraftRequest(
+            Email: "provider-success@receiptfish.local",
+            RegistrantName: "Provider Success",
+            FirmName: "Provider Firm",
+            PhoneNumber: "555-0200",
+            BillingAddressJson: "{}",
+            SelectedSubscriptionPlaceholder: "Starter",
+            Status: RegistrationDraftStatus.CheckoutPending));
+
+        await service.CreateSubscriptionCheckoutAttemptAsync(new CreateSubscriptionCheckoutAttemptRequest(
+            draftId,
+            "Stripe",
+            "sess_provider_success",
+            "pi_provider_success",
+            39.99m,
+            "USD",
+            SubscriptionCheckoutAttemptStatus.Initiated,
+            null));
+
+        var result = await service.ProcessCheckoutPaymentResultFromProviderAsync(
+            new ProcessCheckoutPaymentResultFromProviderRequest(
+                "Stripe",
+                "sess_provider_success",
+                "pi_provider_success",
+                SubscriptionCheckoutAttemptStatus.Succeeded,
+                null));
+
+        Assert.NotNull(result);
+        Assert.Equal(SubscriptionCheckoutAttemptStatus.Succeeded, result!.CheckoutStatus);
+        Assert.Equal(RegistrationDraftStatus.Completed, result.RegistrationDraftStatus);
+        Assert.NotNull(result.AccountId);
+        Assert.NotNull(result.AdminUserId);
+        Assert.NotNull(result.CompanyId);
+
+        var persistedAttempt = await context.SubscriptionCheckoutAttempts.SingleAsync(x => x.SubscriptionCheckoutAttemptId == result.SubscriptionCheckoutAttemptId);
+        Assert.Equal(SubscriptionCheckoutAttemptStatus.Succeeded, persistedAttempt.Status);
+    }
+
     private static async Task<ApplicationUser> CreateAccountantActorAsync(AppDbContext context, string email, long accountId, string suffix)
     {
         var now = DateTimeOffset.UtcNow;

@@ -138,9 +138,6 @@ public sealed class OnboardingService(IApplicationDbContext dbContext) : IOnboar
             throw new InvalidOperationException($"Subscription checkout attempt {request.SubscriptionCheckoutAttemptId} was not found.");
         }
 
-        var draft = await dbContext.RegistrationDrafts
-            .SingleAsync(x => x.RegistrationDraftId == attempt.RegistrationDraftId, cancellationToken);
-
         var actor = await dbContext.Users
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == request.ActorId, cancellationToken);
@@ -155,29 +152,87 @@ public sealed class OnboardingService(IApplicationDbContext dbContext) : IOnboar
             throw new UnauthorizedAccessException($"User {request.ActorId} is not allowed to process onboarding payment results.");
         }
 
+        return await ProcessCheckoutPaymentResultCoreAsync(
+            attempt,
+            request.PaymentStatus,
+            request.FailureReason,
+            actor,
+            request.ActorId,
+            cancellationToken);
+    }
+
+    public async Task<OnboardingCompletionResult?> ProcessCheckoutPaymentResultFromProviderAsync(ProcessCheckoutPaymentResultFromProviderRequest request, CancellationToken cancellationToken = default)
+    {
+        var paymentProcessor = request.PaymentProcessor.Trim();
+        var hasSessionId = !string.IsNullOrWhiteSpace(request.ProcessorSessionId);
+        var hasPaymentIntentId = !string.IsNullOrWhiteSpace(request.ProcessorPaymentIntentId);
+
+        if (string.IsNullOrWhiteSpace(paymentProcessor) || (!hasSessionId && !hasPaymentIntentId))
+        {
+            return null;
+        }
+
+        var processorSessionId = request.ProcessorSessionId;
+        var processorPaymentIntentId = request.ProcessorPaymentIntentId;
+
+        var attempt = await dbContext.SubscriptionCheckoutAttempts
+            .Where(x => x.PaymentProcessor == paymentProcessor &&
+                        ((hasSessionId && x.ProcessorSessionId == processorSessionId) ||
+                         (hasPaymentIntentId && x.ProcessorPaymentIntentId == processorPaymentIntentId)))
+            .OrderByDescending(x => x.CreatedUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (attempt is null)
+        {
+            return null;
+        }
+
+        return await ProcessCheckoutPaymentResultCoreAsync(
+            attempt,
+            request.PaymentStatus,
+            request.FailureReason,
+            actor: null,
+            actorId: null,
+            cancellationToken);
+    }
+
+    private async Task<OnboardingCompletionResult> ProcessCheckoutPaymentResultCoreAsync(
+        SubscriptionCheckoutAttempt attempt,
+        SubscriptionCheckoutAttemptStatus paymentStatus,
+        string? failureReason,
+        ApplicationUser? actor,
+        string? actorId,
+        CancellationToken cancellationToken)
+    {
+        var draft = await dbContext.RegistrationDrafts
+            .SingleAsync(x => x.RegistrationDraftId == attempt.RegistrationDraftId, cancellationToken);
+
         var existingAccount = await dbContext.Accounts
             .SingleOrDefaultAsync(
                 x => x.Name == draft.RegistrantName && x.FirmName == draft.FirmName,
                 cancellationToken);
 
-        if (existingAccount is not null && actor.AccountId != existingAccount.AccountId)
+        if (actor is not null)
         {
-            throw new UnauthorizedAccessException($"User {request.ActorId} cannot process onboarding payment result outside their account boundary.");
-        }
+            if (existingAccount is not null && actor.AccountId != existingAccount.AccountId)
+            {
+                throw new UnauthorizedAccessException($"User {actorId} cannot process onboarding payment result outside their account boundary.");
+            }
 
-        if (existingAccount is null && !string.Equals(actor.Email, draft.Email, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new UnauthorizedAccessException($"User {request.ActorId} cannot process onboarding payment result for another registrant.");
+            if (existingAccount is null && !string.Equals(actor.Email, draft.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnauthorizedAccessException($"User {actorId} cannot process onboarding payment result for another registrant.");
+            }
         }
 
         var now = DateTimeOffset.UtcNow;
         var wasAlreadyCompleted = draft.Status == RegistrationDraftStatus.Completed;
 
-        attempt.Status = request.PaymentStatus;
-        attempt.FailureReason = request.FailureReason;
+        attempt.Status = paymentStatus;
+        attempt.FailureReason = failureReason;
         attempt.UpdatedUtc = now;
 
-        if (request.PaymentStatus != SubscriptionCheckoutAttemptStatus.Succeeded)
+        if (paymentStatus != SubscriptionCheckoutAttemptStatus.Succeeded)
         {
             if (!wasAlreadyCompleted)
             {

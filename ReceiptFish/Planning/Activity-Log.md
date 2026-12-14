@@ -461,15 +461,24 @@ Implemented inbound processing visibility in the dashboard:
   - `dotnet build .\ReceiptFish.slnx` succeeded with **0 warnings**.
   - `dotnet list .\ReceiptFish.slnx package --vulnerable --include-transitive` reported **no vulnerable packages**.
 
+## 28) Stripe webhook destination configured (configuration checkpoint)
+- Configured Stripe webhook destination URL in Stripe Dashboard:
+  - `https://receiptfish.com/api/providers/stripe/webhook`
+- Confirmed route alignment with the planned provider API structure.
+- This is a configuration checkpoint only; webhook code handling is still pending implementation.
+
 ## Resume Point
 - Last completed implementation step:
-  - Post-merge warning and vulnerability remediation (`Step 27`).
+  - Stripe webhook destination configured (`Step 28` configuration checkpoint).
 - Last completed validation step:
   - Solution build succeeded with `0` warnings.
   - Vulnerability scan reported no vulnerable packages across all projects.
 
 ## Next Action (for new session)
-1. Add real Stripe SDK checkout/session/webhook implementation when Stripe credentials are available.
-2. Add real Twilio SDK SMS and inbound webhook/signature implementation when Twilio credentials are available.
-3. Add richer workflow tests and rendered interaction coverage for public and dashboard pages.
-4. Push migrations to Everleap SQL Server after the new connection secret is configured by the user.
+1. Implement `POST /api/providers/stripe/webhook` endpoint in the web API.
+2. Validate Stripe webhook signature using `Stripe:WebhookSecret`.
+3. Handle required Stripe checkout events and map them to onboarding payment-result processing.
+4. Add/update tests for webhook signature validation, event routing, and idempotent result handling.
+5. Add real Twilio SDK SMS and inbound webhook/signature implementation when Twilio credentials are available.
+6. Add richer workflow tests and rendered interaction coverage for public and dashboard pages.
+7. Push migrations to Everleap SQL Server after the new connection secret is configured by the user.

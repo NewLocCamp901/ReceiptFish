@@ -10,6 +10,7 @@ public interface IOnboardingService
     Task<IReadOnlyList<SubscriptionCheckoutAttemptSummary>> GetSubscriptionCheckoutAttemptsAsync(long registrationDraftId, CancellationToken cancellationToken = default);
     Task<bool> MarkRegistrationDraftCheckoutPendingAsync(long registrationDraftId, CancellationToken cancellationToken = default);
     Task<OnboardingCompletionResult> ProcessCheckoutPaymentResultAsync(ProcessCheckoutPaymentResultRequest request, CancellationToken cancellationToken = default);
+    Task<OnboardingCompletionResult?> ProcessCheckoutPaymentResultFromProviderAsync(ProcessCheckoutPaymentResultFromProviderRequest request, CancellationToken cancellationToken = default);
 }
 
 public sealed record RegistrationDraftSummary(
@@ -40,6 +41,13 @@ public sealed record SubscriptionCheckoutAttemptSummary(
 public sealed record ProcessCheckoutPaymentResultRequest(
     long SubscriptionCheckoutAttemptId,
     string ActorId,
+    SubscriptionCheckoutAttemptStatus PaymentStatus,
+    string? FailureReason);
+
+public sealed record ProcessCheckoutPaymentResultFromProviderRequest(
+    string PaymentProcessor,
+    string? ProcessorSessionId,
+    string? ProcessorPaymentIntentId,
     SubscriptionCheckoutAttemptStatus PaymentStatus,
     string? FailureReason);
 

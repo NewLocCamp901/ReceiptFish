@@ -6,6 +6,8 @@ using ReceiptFish.Web.Infrastructure.Identity;
 using ReceiptFish.Web.Infrastructure.Persistence;
 using ReceiptFish.Web.Infrastructure.Storage;
 using ReceiptFish.Web.Application.Uploads;
+using ReceiptFish.Web.Application.Providers;
+using ReceiptFish.Web.Infrastructure.Providers;
 
 namespace ReceiptFish.Web.Infrastructure;
 
@@ -52,6 +54,16 @@ public static class DependencyInjection
 
         services.AddHostedService<BootstrapAdminHostedService>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
+
+        services
+            .AddOptions<StripeProviderOptions>()
+            .Bind(configuration.GetSection(StripeProviderOptions.SectionName));
+        services
+            .AddOptions<TwilioProviderOptions>()
+            .Bind(configuration.GetSection(TwilioProviderOptions.SectionName));
+
+        services.AddSingleton<IStripeCheckoutProvider, DisabledStripeCheckoutProvider>();
+        services.AddSingleton<ITwilioSmsProvider, DisabledTwilioSmsProvider>();
 
         return services;
     }

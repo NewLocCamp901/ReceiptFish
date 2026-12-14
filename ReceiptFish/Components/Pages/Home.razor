@@ -1,7 +1,34 @@
 ﻿@page "/"
+@attribute [AllowAnonymous]
 
-<PageTitle>Home</PageTitle>
+<PageTitle>ReceiptFish</PageTitle>
 
-<h1>Hello, world!</h1>
+<main>
+    <h1>ReceiptFish</h1>
+    <p>Upload, organize, search, and report on receipt images for your company.</p>
 
-Welcome to your new app.
+    <nav aria-label="Primary">
+        <a href="/register">Register Your Firm</a>
+        <span> | </span>
+        <button type="button" @onclick="() => showHowItWorks = true">See How It Works</button>
+        <span> | </span>
+        <a href="/login">Login</a>
+    </nav>
+
+    @if (showHowItWorks)
+    {
+        <section role="dialog" aria-modal="true" aria-label="How it works">
+            <h2>How It Works</h2>
+            <ul>
+                <li><a href="/demo/upload">Upload an image</a></li>
+                <li><a href="/demo/email">Send an image by email</a></li>
+                <li><a href="/demo/text">Text an image</a></li>
+            </ul>
+            <button type="button" @onclick="() => showHowItWorks = false">Cancel</button>
+        </section>
+    }
+</main>
+
+@code {
+    private bool showHowItWorks;
+}

@@ -14,60 +14,67 @@ public sealed class SearchEditControllerTests
     {
         var controller = CreateController(new FakeSearchEditService(), authenticated: false);
 
-        var result = await controller.SearchImages(1, null, null, 100, default);
+        var result = await controller.SearchImages(1, null, null, default);
 
         Assert.IsType<ForbidResult>(result.Result);
     }
 
     [Fact]
-    public async Task CreateEditedIntent_ReturnsOk_WhenAuthorized()
-    {
-        var controller = CreateController(new FakeSearchEditService(), authenticated: true);
-
-        var result = await controller.CreateEditedIntent(11, new CreateEditedImageIntentApiRequest(
-            1,
-            "edited.png",
-            "image/png",
-            1024,
-            "revision"), default);
-
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        Assert.IsType<EditedImageIntentApiResponse>(ok.Value);
-    }
-
-    [Fact]
-    public async Task FinalizeEditedImage_ReturnsNotFound_WhenServiceReturnsNull()
+    public async Task SearchImages_ReturnsForbidden_WhenServiceRejectsRequest()
     {
         var controller = CreateController(new FakeSearchEditService
         {
-            ReturnNullOnFinalize = true
+            ThrowUnauthorizedOnSearch = true
         }, authenticated: true);
 
-        var result = await controller.FinalizeEditedImage(11, new FinalizeEditedImageApiRequest(
-            1,
-            "edited.png",
-            "image/png",
-            1024,
-            "accounts/1/new.png",
-            "revision"), default);
+        var result = await controller.SearchImages(1, null, null, default);
 
-        Assert.IsType<NotFoundObjectResult>(result.Result);
+        Assert.IsType<ForbidResult>(result.Result);
     }
 
     [Fact]
-    public async Task UpdateMetadata_ReturnsForbidden_WhenServiceRejectsActor()
+    public async Task GetImage_ReturnsNotFound_WhenMissing()
     {
         var controller = CreateController(new FakeSearchEditService
         {
-            ThrowUnauthorizedOnUpdate = true
+            ReturnNullOnGet = true
         }, authenticated: true);
 
-        var result = await controller.UpdateMetadata(22, new UpdateImageMetadataApiRequest(
-            1,
-            "notes",
-            "{}"), default);
+        var result = await controller.GetImage(5, 1, default);
 
-        Assert.IsType<ForbidResult>(result);
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task UpdateMetadata_ReturnsNoContent_WhenUpdated()
+    {
+        var controller = CreateController(new FakeSearchEditService
+        {
+            UpdateResult = true
+        }, authenticated: true);
+
+        var result = await controller.UpdateMetadata(7, new UpdateImageMetadataApiRequest(1, "text", "{}"), default);
+
+        Assert.IsType<NoContentResult>(result);
+    }
+
+    [Fact]
+    public async Task FinalizeEditedImage_ReturnsForbidden_WhenUnauthorized()
+    {
+        var controller = CreateController(new FakeSearchEditService
+        {
+            ThrowUnauthorizedOnFinalize = true
+        }, authenticated: true);
+
+        var result = await controller.FinalizeEditedImage(7, new FinalizeEditedImageApiRequest(
+            1,
+            "edited.png",
+            "image/png",
+            1000,
+            "accounts/1/key.png",
+            "note"), default);
+
+        Assert.IsType<ForbidResult>(result.Result);
     }
 
     private static SearchEditController CreateController(ISearchEditService service, bool authenticated)
@@ -93,58 +100,53 @@ public sealed class SearchEditControllerTests
 
     private sealed class FakeSearchEditService : ISearchEditService
     {
-        public bool ReturnNullOnFinalize { get; init; }
-        public bool ThrowUnauthorizedOnUpdate { get; init; }
+        public bool ThrowUnauthorizedOnSearch { get; init; }
+        public bool ReturnNullOnGet { get; init; }
+        public bool UpdateResult { get; init; }
+        public bool ThrowUnauthorizedOnFinalize { get; init; }
 
-        public Task<IReadOnlyList<SearchImageSummary>> SearchImagesAsync(SearchImagesRequest request, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<ImageSearchResult>> SearchImagesAsync(SearchImagesRequest request, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<SearchImageSummary> items = Array.Empty<SearchImageSummary>();
-            return Task.FromResult(items);
-        }
-
-        public Task<bool> UpdateImageMetadataAsync(UpdateImageMetadataRequest request, CancellationToken cancellationToken = default)
-        {
-            if (ThrowUnauthorizedOnUpdate)
+            if (ThrowUnauthorizedOnSearch)
             {
                 throw new UnauthorizedAccessException();
             }
 
-            return Task.FromResult(true);
+            IReadOnlyList<ImageSearchResult> list =
+            [
+                new ImageSearchResult(1, request.AccountId, 10, "sample.pdf", "application/pdf", 1000, "Local", "obj", "text", "{}", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "WebUpload")
+            ];
+            return Task.FromResult(list);
+        }
+
+        public Task<ImageSearchResult?> GetImageAsync(long accountId, long imageId, string actorId, CancellationToken cancellationToken = default)
+        {
+            if (ReturnNullOnGet)
+            {
+                return Task.FromResult<ImageSearchResult?>(null);
+            }
+
+            return Task.FromResult<ImageSearchResult?>(new ImageSearchResult(imageId, accountId, 10, "sample.pdf", "application/pdf", 1000, "Local", "obj", "text", "{}", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "WebUpload"));
+        }
+
+        public Task<bool> UpdateImageMetadataAsync(UpdateImageMetadataRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(UpdateResult);
         }
 
         public Task<EditedImageIntentResponse> CreateEditedImageIntentAsync(CreateEditedImageIntentRequest request, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new EditedImageIntentResponse(
-                "Local",
-                "receipt-fish-local",
-                "accounts/1/edited.png",
-                "https://upload.local/test",
-                DateTimeOffset.UtcNow.AddMinutes(15),
-                5 * 1024 * 1024,
-                "accounts/1/original.png"));
+            return Task.FromResult(new EditedImageIntentResponse("Local", "bucket", "obj", "https://upload.local", DateTimeOffset.UtcNow.AddMinutes(15), 5 * 1024 * 1024));
         }
 
-        public Task<SearchImageSummary?> FinalizeEditedImageAsync(FinalizeEditedImageRequest request, CancellationToken cancellationToken = default)
+        public Task<ImageSearchResult?> FinalizeEditedImageAsync(FinalizeEditedImageRequest request, CancellationToken cancellationToken = default)
         {
-            if (ReturnNullOnFinalize)
+            if (ThrowUnauthorizedOnFinalize)
             {
-                return Task.FromResult<SearchImageSummary?>(null);
+                throw new UnauthorizedAccessException();
             }
 
-            return Task.FromResult<SearchImageSummary?>(new SearchImageSummary(
-                request.ImageId,
-                request.AccountId,
-                2,
-                "Company",
-                request.FileName,
-                request.ContentType,
-                request.FileSizeBytes,
-                request.ObjectKey,
-                "notes",
-                "{}",
-                request.ActorId,
-                DateTimeOffset.UtcNow.AddDays(-1),
-                DateTimeOffset.UtcNow));
+            return Task.FromResult<ImageSearchResult?>(new ImageSearchResult(2, request.AccountId, 10, request.FileName, request.ContentType, request.FileSizeBytes, "Local", request.ObjectKey, "text", "{}", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "Edited"));
         }
     }
 }

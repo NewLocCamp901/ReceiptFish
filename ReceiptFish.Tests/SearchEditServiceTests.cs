@@ -12,134 +12,87 @@ namespace ReceiptFish.Tests;
 public sealed class SearchEditServiceTests
 {
     [Fact]
-    public async Task SearchImagesAsync_ReturnsScopedResults_WithQueryFilter()
+    public async Task SearchImagesAsync_FiltersToClientCompanyMembership()
     {
         await using var context = CreateContext();
-        var accountId = await CreateAccountAsync(context, "search-query");
-        var companyA = await CreateCompanyAsync(context, accountId, "Company Alpha");
-        var companyB = await CreateCompanyAsync(context, accountId, "Company Beta");
-        var actor = await CreateUserAsync(context, accountId, "actor-search", RoleType.Accountant);
-        var uploader = await CreateUserAsync(context, accountId, "uploader-search", RoleType.Client);
+        var accountId = await CreateAccountAsync(context, "search-client");
+        var companyA = await CreateCompanyAsync(context, accountId, "A");
+        var companyB = await CreateCompanyAsync(context, accountId, "B");
+        var client = await CreateUserAsync(context, accountId, "search-client", RoleType.Client);
 
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyA, canRead: true, canWrite: true);
+        context.ClientCompanyMemberships.Add(new ClientCompanyMembership
+        {
+            AccountId = accountId,
+            CompanyId = companyA,
+            ClientUserId = client.Id,
+            CreatedUtc = DateTimeOffset.UtcNow
+        });
 
-        await AddImageAsync(context, accountId, companyA, uploader.Id, "alpha-receipt.pdf", "Fuel note", "accounts/a/alpha.pdf");
-        await AddImageAsync(context, accountId, companyB, uploader.Id, "beta-receipt.pdf", "Hotel note", "accounts/a/beta.pdf");
+        await CreateImageAsync(context, accountId, companyA, client.Id, "a.pdf", "in-a");
+        await CreateImageAsync(context, accountId, companyB, client.Id, "b.pdf", "in-b");
 
         var service = new SearchEditService(context, new FakeFileStorageService());
 
-        var results = await service.SearchImagesAsync(new SearchImagesRequest(
-            accountId,
-            actor.Id,
-            null,
-            "fuel",
-            100));
+        var results = await service.SearchImagesAsync(new SearchImagesRequest(accountId, client.Id, null, null));
 
         Assert.Single(results);
         Assert.Equal(companyA, results[0].CompanyId);
-        Assert.Equal("alpha-receipt.pdf", results[0].FileName);
     }
 
     [Fact]
-    public async Task UpdateImageMetadataAsync_RejectsClientEditingOtherUsersImage()
+    public async Task UpdateImageMetadataAsync_Throws_WhenActorCannotWrite()
     {
         await using var context = CreateContext();
-        var accountId = await CreateAccountAsync(context, "client-metadata");
-        var companyId = await CreateCompanyAsync(context, accountId, "Scoped Company");
-        var uploader = await CreateUserAsync(context, accountId, "uploader-client", RoleType.Client);
-        var otherClient = await CreateUserAsync(context, accountId, "other-client", RoleType.Client);
-
-        await AddClientMembershipAsync(context, accountId, companyId, uploader.Id);
-        await AddClientMembershipAsync(context, accountId, companyId, otherClient.Id);
-
-        var imageId = await AddImageAsync(context, accountId, companyId, uploader.Id, "receipt.jpg", "Original", "accounts/a/original.jpg");
+        var accountId = await CreateAccountAsync(context, "search-write");
+        var companyId = await CreateCompanyAsync(context, accountId, "Write Company");
+        var accountant = await CreateUserAsync(context, accountId, "search-write", RoleType.Accountant);
+        await AddCompanyScopeAsync(context, accountId, accountant.Id, companyId, canRead: true, canWrite: false);
+        var imageId = await CreateImageAsync(context, accountId, companyId, accountant.Id, "write.pdf", "old-text");
 
         var service = new SearchEditService(context, new FakeFileStorageService());
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateImageMetadataAsync(new UpdateImageMetadataRequest(
-            accountId,
-            imageId,
-            otherClient.Id,
-            "Changed",
-            "{}")));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateImageMetadataAsync(
+            new UpdateImageMetadataRequest(accountId, imageId, accountant.Id, "new", "{}")));
     }
 
     [Fact]
-    public async Task CreateEditedImageIntentAsync_RejectsOversizedFile()
+    public async Task FinalizeEditedImageAsync_CreatesRevisionAndEditedImage()
     {
         await using var context = CreateContext();
-        var accountId = await CreateAccountAsync(context, "intent-size");
-        var companyId = await CreateCompanyAsync(context, accountId, "Intent Company");
-        var actor = await CreateUserAsync(context, accountId, "intent-actor", RoleType.Accountant);
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyId, canRead: true, canWrite: true);
-
-        var imageId = await AddImageAsync(context, accountId, companyId, actor.Id, "receipt.pdf", "Original", "accounts/a/original.pdf");
-
-        var service = new SearchEditService(context, new FakeFileStorageService());
-
-        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateEditedImageIntentAsync(new CreateEditedImageIntentRequest(
-            accountId,
-            imageId,
-            actor.Id,
-            "edited.pdf",
-            "application/pdf",
-            SearchEditService.MaxFileSizeBytes + 1,
-            "Revision")));
-    }
-
-    [Fact]
-    public async Task FinalizeEditedImageAsync_PersistsRevision_AndIsIdempotent()
-    {
-        await using var context = CreateContext();
-        var accountId = await CreateAccountAsync(context, "finalize-revision");
-        var companyId = await CreateCompanyAsync(context, accountId, "Revision Company");
-        var actor = await CreateUserAsync(context, accountId, "revision-actor", RoleType.Accountant);
-        await AddCompanyScopeAsync(context, accountId, actor.Id, companyId, canRead: true, canWrite: true);
-
-        var imageId = await AddImageAsync(context, accountId, companyId, actor.Id, "receipt.png", "Original", "accounts/a/original.png");
+        var accountId = await CreateAccountAsync(context, "search-edit");
+        var companyId = await CreateCompanyAsync(context, accountId, "Edit Company");
+        var accountant = await CreateUserAsync(context, accountId, "search-edit", RoleType.Accountant);
+        await AddCompanyScopeAsync(context, accountId, accountant.Id, companyId, canRead: true, canWrite: true);
+        var sourceImageId = await CreateImageAsync(context, accountId, companyId, accountant.Id, "original.png", "source");
 
         var service = new SearchEditService(context, new FakeFileStorageService());
 
         var intent = await service.CreateEditedImageIntentAsync(new CreateEditedImageIntentRequest(
             accountId,
-            imageId,
-            actor.Id,
+            sourceImageId,
+            accountant.Id,
             "edited.png",
             "image/png",
-            1024,
-            "first pass"));
+            200_000));
 
-        var first = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
+        var edited = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
             accountId,
-            imageId,
-            actor.Id,
+            sourceImageId,
+            accountant.Id,
             "edited.png",
             "image/png",
-            1024,
+            200_000,
             intent.ObjectKey,
-            "first pass"));
+            "contrast adjusted"));
 
-        var second = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
-            accountId,
-            imageId,
-            actor.Id,
-            "edited.png",
-            "image/png",
-            1024,
-            intent.ObjectKey,
-            "second pass"));
+        Assert.NotNull(edited);
+        Assert.Equal("Edited", edited!.SourceType);
 
-        Assert.NotNull(first);
-        Assert.NotNull(second);
+        var revision = await context.ImageRevisions.SingleAsync();
+        Assert.Equal(sourceImageId, revision.ImageId);
+        Assert.Equal("contrast adjusted", revision.RevisionNotes);
 
-        var image = await context.Images.SingleAsync(x => x.ImageId == imageId);
-        Assert.Equal(ImageSourceType.Edited, image.SourceType);
-        Assert.Equal(intent.ObjectKey, image.ObjectKey);
-
-        var revisions = await context.ImageRevisions.Where(x => x.ImageId == imageId).ToListAsync();
-        Assert.Single(revisions);
-        Assert.Equal("accounts/a/original.png", revisions[0].PreviousObjectKey);
-        Assert.Equal(intent.ObjectKey, revisions[0].NewObjectKey);
+        Assert.Equal(2, await context.Images.CountAsync());
     }
 
     private static async Task<long> CreateAccountAsync(AppDbContext context, string suffix)
@@ -196,6 +149,33 @@ public sealed class SearchEditServiceTests
         return user;
     }
 
+    private static async Task<long> CreateImageAsync(AppDbContext context, long accountId, long companyId, string uploadedByUserId, string fileName, string inputText)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var image = new Image
+        {
+            AccountId = accountId,
+            CompanyId = companyId,
+            UploadedByUserId = uploadedByUserId,
+            SourceType = ImageSourceType.WebUpload,
+            FileName = fileName,
+            ContentType = "application/pdf",
+            FileSizeBytes = 100_000,
+            StorageProvider = "Local",
+            ObjectKey = $"accounts/{accountId}/{Guid.NewGuid():N}-{fileName}",
+            BucketName = "receipt-fish-local",
+            InputText = inputText,
+            MetadataJson = "{}",
+            UploadedUtc = now,
+            CreatedUtc = now,
+            UpdatedUtc = now
+        };
+
+        context.Images.Add(image);
+        await context.SaveChangesAsync();
+        return image.ImageId;
+    }
+
     private static async Task AddCompanyScopeAsync(AppDbContext context, long accountId, string userId, long companyId, bool canRead, bool canWrite)
     {
         context.UserPermissionScopes.Add(new UserPermissionScope
@@ -215,46 +195,6 @@ public sealed class SearchEditServiceTests
         await context.SaveChangesAsync();
     }
 
-    private static async Task AddClientMembershipAsync(AppDbContext context, long accountId, long companyId, string clientUserId)
-    {
-        context.ClientCompanyMemberships.Add(new ClientCompanyMembership
-        {
-            AccountId = accountId,
-            CompanyId = companyId,
-            ClientUserId = clientUserId,
-            CreatedUtc = DateTimeOffset.UtcNow
-        });
-
-        await context.SaveChangesAsync();
-    }
-
-    private static async Task<long> AddImageAsync(AppDbContext context, long accountId, long companyId, string uploaderId, string fileName, string notes, string objectKey)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var image = new Image
-        {
-            AccountId = accountId,
-            CompanyId = companyId,
-            UploadedByUserId = uploaderId,
-            SourceType = ImageSourceType.WebUpload,
-            FileName = fileName,
-            ContentType = "image/png",
-            FileSizeBytes = 1024,
-            StorageProvider = "Local",
-            ObjectKey = objectKey,
-            BucketName = "receipt-fish-local",
-            InputText = notes,
-            MetadataJson = "{}",
-            UploadedUtc = now,
-            CreatedUtc = now,
-            UpdatedUtc = now
-        };
-
-        context.Images.Add(image);
-        await context.SaveChangesAsync();
-        return image.ImageId;
-    }
-
     private static AppDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -266,18 +206,13 @@ public sealed class SearchEditServiceTests
 
     private sealed class FakeFileStorageService : IFileStorageService
     {
-        public Task<CreateUploadUrlResult> CreateUploadUrlAsync(
-            long accountId,
-            long companyId,
-            string fileName,
-            string contentType,
-            CancellationToken cancellationToken = default)
+        public Task<CreateUploadUrlResult> CreateUploadUrlAsync(long accountId, long companyId, string fileName, string contentType, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new CreateUploadUrlResult(
                 "Local",
                 "receipt-fish-local",
-                $"accounts/{accountId}/companies/{companyId}/edited-{Guid.NewGuid():N}-{fileName}",
-                "https://upload.local/test",
+                $"accounts/{accountId}/companies/{companyId}/edited/{Guid.NewGuid():N}-{fileName}",
+                "https://upload.local/edited",
                 DateTimeOffset.UtcNow.AddMinutes(15)));
         }
     }

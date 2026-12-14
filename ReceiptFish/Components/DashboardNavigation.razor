@@ -1,0 +1,23 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<nav aria-label="Dashboard">
+    @foreach (var tab in tabs)
+    {
+        <a href="@tab.Href">@tab.Label</a>
+        <span> | </span>
+    }
+    <a href="/logout">Log Out</a>
+</nav>
+
+@code {
+    private IReadOnlyList<DashboardTab> tabs = DashboardNavigationPolicy.GetTabs(null);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var role = state.User.FindFirstValue(ClaimTypes.Role);
+        tabs = DashboardNavigationPolicy.GetTabs(role);
+    }
+}

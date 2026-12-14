@@ -1,0 +1,38 @@
+@page "/demo/text"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+
+<PageTitle>Demo Text Intake</PageTitle>
+<h1>Demo Text Intake</h1>
+
+<p>Demo SMS number: +1 (555) 555-FISH</p>
+<p>Message: File this lunch receipt.</p>
+<p>Received image: sample-text-receipt.jpg</p>
+
+<label>Cleaned image note</label>
+<InputText @bind-Value="note" />
+<button type="button" @onclick="SaveAsync">Save</button>
+
+<table>
+    <thead><tr><th>File Name</th><th>Description</th><th>Date</th></tr></thead>
+    <tbody>
+        <tr><td>sample-text-receipt.jpg</td><td>SMS demo</td><td>@DateTimeOffset.UtcNow.AddDays(-1).ToLocalTime().ToString("d")</td></tr>
+        @foreach (var row in rows)
+        {
+            <tr><td>@row.FileName</td><td>@row.Note</td><td>@row.Date.ToString("d")</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string note = string.Empty;
+    private readonly List<DemoRow> rows = new();
+
+    private Task SaveAsync()
+    {
+        rows.Add(new DemoRow("sample-text-receipt.jpg", note, DateTimeOffset.UtcNow));
+        return Task.CompletedTask;
+    }
+
+    private sealed record DemoRow(string FileName, string Note, DateTimeOffset Date);
+}

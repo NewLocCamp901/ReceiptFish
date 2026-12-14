@@ -1,0 +1,74 @@
+@page "/login"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Identity
+@using ReceiptFish.Web.Infrastructure.Identity
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
+
+<PageTitle>Login</PageTitle>
+
+<h1>Login</h1>
+
+<EditForm Model="model" OnValidSubmit="LoginAsync" FormName="login">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div>
+        <label>Email</label>
+        <InputText @bind-Value="model.Email" />
+    </div>
+    <div>
+        <label>Password</label>
+        <InputText @bind-Value="model.Password" type="password" />
+    </div>
+    <button type="submit">Login</button>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p role="alert">@message</p>
+}
+
+<nav>
+    <a href="/forgot-password">Forgot password</a>
+    <span> | </span>
+    <a href="/register">Register</a>
+</nav>
+
+@code {
+    private readonly LoginModel model = new();
+    private string message = string.Empty;
+
+    private async Task LoginAsync()
+    {
+        message = string.Empty;
+
+        var user = await UserManager.FindByEmailAsync(model.Email);
+        if (user is null || !user.IsActive)
+        {
+            message = "Invalid email address or password";
+            return;
+        }
+
+        var result = await SignInManager.PasswordSignInAsync(user, model.Password, false, true);
+        if (!result.Succeeded)
+        {
+            message = "Invalid email address or password";
+            return;
+        }
+
+        Navigation.NavigateTo("/dashboard/upload", forceLoad: true);
+    }
+
+    private sealed class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Password { get; set; } = string.Empty;
+    }
+}

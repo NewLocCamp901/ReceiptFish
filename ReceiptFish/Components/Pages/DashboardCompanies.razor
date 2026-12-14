@@ -1,0 +1,106 @@
+@page "/dashboard/companies"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Accountant")]
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using ReceiptFish.Web.Application.Companies
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ICompaniesService CompaniesService
+
+<PageTitle>Dashboard Companies</PageTitle>
+
+<h1>Companies</h1>
+<DashboardNavigation />
+
+<div>
+    <label>Name</label>
+    <InputText @bind-Value="companyName" />
+</div>
+<div>
+    <label>Notes</label>
+    <InputTextArea @bind-Value="companyNotes" />
+</div>
+<button @onclick="SaveAsync">Save Company</button>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p>@message</p>
+}
+
+<table>
+    <thead><tr><th>ID</th><th>Name</th><th>Notes</th><th>Active</th></tr></thead>
+    <tbody>
+        @foreach (var company in companies)
+        {
+            <tr @onclick="() => SelectCompany(company)" style="cursor:pointer">
+                <td>@company.CompanyId</td><td>@company.Name</td><td>@company.Notes</td><td>@company.IsActive</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private long accountId;
+    private string? actorId;
+    private long? selectedCompanyId;
+    private string companyName = string.Empty;
+    private string companyNotes = string.Empty;
+    private string message = string.Empty;
+    private readonly List<CompanySummary> companies = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        actorId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var accountClaim = state.User.FindFirstValue("account_id") ?? state.User.FindFirstValue("AccountId");
+
+        if (!long.TryParse(accountClaim, out accountId) || string.IsNullOrWhiteSpace(actorId))
+        {
+            message = "The authenticated accountant account could not be resolved.";
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (actorId is null) return;
+        companies.Clear();
+        foreach (var company in await CompaniesService.GetCompaniesAsync(accountId, actorId)) companies.Add(company);
+    }
+
+    private void SelectCompany(CompanySummary company)
+    {
+        selectedCompanyId = company.CompanyId;
+        companyName = company.Name;
+        companyNotes = company.Notes ?? string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        message = string.Empty;
+        if (actorId is null) { message = "The authenticated user could not be resolved."; return; }
+
+        try
+        {
+            if (selectedCompanyId.HasValue)
+            {
+                await CompaniesService.UpdateCompanyAsync(new UpdateCompanyRequest(selectedCompanyId.Value, accountId, actorId, companyName, companyNotes, true));
+                message = "Company updated.";
+            }
+            else
+            {
+                await CompaniesService.CreateCompanyAsync(new CreateCompanyRequest(accountId, actorId, companyName, companyNotes, true));
+                message = "Company created.";
+            }
+
+            await LoadAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            message = "You do not have permission to manage this company.";
+        }
+    }
+}

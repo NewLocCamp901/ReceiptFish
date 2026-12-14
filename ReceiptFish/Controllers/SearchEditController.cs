@@ -12,14 +12,13 @@ namespace ReceiptFish.Web.Controllers;
 public sealed class SearchEditController(ISearchEditService searchEditService) : ControllerBase
 {
     [HttpGet("images")]
-    [ProducesResponseType<IReadOnlyList<SearchImageApiResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<ImageSearchApiResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<IReadOnlyList<SearchImageApiResponse>>> SearchImages(
+    public async Task<ActionResult<IReadOnlyList<ImageSearchApiResponse>>> SearchImages(
         [FromQuery, Range(1, long.MaxValue)] long accountId,
         [FromQuery, Range(1, long.MaxValue)] long? companyId,
-        [FromQuery] string? query,
-        [FromQuery, Range(1, 200)] int take = 100,
-        CancellationToken cancellationToken = default)
+        [FromQuery] string? searchText,
+        CancellationToken cancellationToken)
     {
         if (!TryResolveActorId(out var actorId))
         {
@@ -28,14 +27,38 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
 
         try
         {
-            var results = await searchEditService.SearchImagesAsync(new SearchImagesRequest(
-                accountId,
-                actorId,
-                companyId,
-                query,
-                take <= 0 ? 100 : take), cancellationToken);
-
+            var results = await searchEditService.SearchImagesAsync(new SearchImagesRequest(accountId, actorId, companyId, searchText), cancellationToken);
             return Ok(results.Select(ToApiResponse).ToList());
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
+    [HttpGet("images/{imageId:long}")]
+    [ProducesResponseType<ImageSearchApiResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ImageSearchApiResponse>> GetImage(
+        [FromRoute, Range(1, long.MaxValue)] long imageId,
+        [FromQuery, Range(1, long.MaxValue)] long accountId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryResolveActorId(out var actorId))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var result = await searchEditService.GetImageAsync(accountId, imageId, actorId, cancellationToken);
+            if (result is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(ToApiResponse(result));
         }
         catch (UnauthorizedAccessException)
         {
@@ -48,7 +71,7 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> UpdateMetadata(
-        long imageId,
+        [FromRoute, Range(1, long.MaxValue)] long imageId,
         [FromBody] UpdateImageMetadataApiRequest request,
         CancellationToken cancellationToken)
     {
@@ -59,21 +82,13 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
 
         try
         {
-            var updated = await searchEditService.UpdateImageMetadataAsync(new UpdateImageMetadataRequest(
-                request.AccountId,
-                imageId,
-                actorId,
-                request.Notes,
-                request.MetadataJson), cancellationToken);
+            var updated = await searchEditService.UpdateImageMetadataAsync(
+                new UpdateImageMetadataRequest(request.AccountId, imageId, actorId, request.InputText, request.MetadataJson),
+                cancellationToken);
 
             if (!updated)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = "Image was not found.",
-                    Detail = $"Image {imageId} for account {request.AccountId} was not found.",
-                    Status = StatusCodes.Status404NotFound
-                });
+                return NotFound();
             }
 
             return NoContent();
@@ -84,13 +99,13 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
         }
     }
 
-    [HttpPost("images/{imageId:long}/edit-intents")]
+    [HttpPost("images/{imageId:long}/edited-intents")]
     [ProducesResponseType<EditedImageIntentApiResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EditedImageIntentApiResponse>> CreateEditedIntent(
-        long imageId,
+        [FromRoute, Range(1, long.MaxValue)] long imageId,
         [FromBody] CreateEditedImageIntentApiRequest request,
         CancellationToken cancellationToken)
     {
@@ -107,8 +122,7 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
                 actorId,
                 request.FileName,
                 request.ContentType,
-                request.FileSizeBytes,
-                request.RevisionNotes), cancellationToken);
+                request.FileSizeBytes), cancellationToken);
 
             return Ok(new EditedImageIntentApiResponse(
                 result.StorageProvider,
@@ -116,8 +130,7 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
                 result.ObjectKey,
                 result.UploadUrl,
                 result.ExpiresUtc,
-                result.MaxFileSizeBytes,
-                result.OriginalObjectKey));
+                result.MaxFileSizeBytes));
         }
         catch (ArgumentException ex)
         {
@@ -138,13 +151,13 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
         }
     }
 
-    [HttpPost("images/{imageId:long}/edit-finalize")]
-    [ProducesResponseType<SearchImageApiResponse>(StatusCodes.Status200OK)]
+    [HttpPost("images/{imageId:long}/edited-finalize")]
+    [ProducesResponseType<ImageSearchApiResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SearchImageApiResponse>> FinalizeEditedImage(
-        long imageId,
+    public async Task<ActionResult<ImageSearchApiResponse>> FinalizeEditedImage(
+        [FromRoute, Range(1, long.MaxValue)] long imageId,
         [FromBody] FinalizeEditedImageApiRequest request,
         CancellationToken cancellationToken)
     {
@@ -167,12 +180,7 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
 
             if (result is null)
             {
-                return NotFound(new ProblemDetails
-                {
-                    Title = "Image was not found.",
-                    Detail = $"Image {imageId} for account {request.AccountId} was not found.",
-                    Status = StatusCodes.Status404NotFound
-                });
+                return NotFound();
             }
 
             return Ok(ToApiResponse(result));
@@ -193,36 +201,35 @@ public sealed class SearchEditController(ISearchEditService searchEditService) :
         return !string.IsNullOrWhiteSpace(actorId);
     }
 
-    private static SearchImageApiResponse ToApiResponse(SearchImageSummary value)
+    private static ImageSearchApiResponse ToApiResponse(ImageSearchResult x)
     {
-        return new SearchImageApiResponse(
-            value.ImageId,
-            value.AccountId,
-            value.CompanyId,
-            value.CompanyName,
-            value.FileName,
-            value.ContentType,
-            value.FileSizeBytes,
-            value.ObjectKey,
-            value.Notes,
-            value.MetadataJson,
-            value.UploadedByUserId,
-            value.UploadedUtc,
-            value.UpdatedUtc);
+        return new ImageSearchApiResponse(
+            x.ImageId,
+            x.AccountId,
+            x.CompanyId,
+            x.FileName,
+            x.ContentType,
+            x.FileSizeBytes,
+            x.StorageProvider,
+            x.ObjectKey,
+            x.InputText,
+            x.MetadataJson,
+            x.UploadedUtc,
+            x.UpdatedUtc,
+            x.SourceType);
     }
 }
 
 public sealed record UpdateImageMetadataApiRequest(
     [property: Range(1, long.MaxValue)] long AccountId,
-    [property: Required] string Notes,
-    string? MetadataJson);
+    string InputText,
+    string MetadataJson);
 
 public sealed record CreateEditedImageIntentApiRequest(
     [property: Range(1, long.MaxValue)] long AccountId,
     [property: Required] string FileName,
     [property: Required] string ContentType,
-    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes,
-    string? RevisionNotes);
+    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes);
 
 public sealed record EditedImageIntentApiResponse(
     string StorageProvider,
@@ -230,8 +237,7 @@ public sealed record EditedImageIntentApiResponse(
     string ObjectKey,
     string UploadUrl,
     DateTimeOffset ExpiresUtc,
-    long MaxFileSizeBytes,
-    string OriginalObjectKey);
+    long MaxFileSizeBytes);
 
 public sealed record FinalizeEditedImageApiRequest(
     [property: Range(1, long.MaxValue)] long AccountId,
@@ -239,19 +245,19 @@ public sealed record FinalizeEditedImageApiRequest(
     [property: Required] string ContentType,
     [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes,
     [property: Required] string ObjectKey,
-    string? RevisionNotes);
+    string RevisionNotes);
 
-public sealed record SearchImageApiResponse(
+public sealed record ImageSearchApiResponse(
     long ImageId,
     long AccountId,
     long CompanyId,
-    string CompanyName,
     string FileName,
     string ContentType,
     long FileSizeBytes,
+    string StorageProvider,
     string ObjectKey,
-    string Notes,
+    string InputText,
     string MetadataJson,
-    string UploadedByUserId,
     DateTimeOffset UploadedUtc,
-    DateTimeOffset UpdatedUtc);
+    DateTimeOffset UpdatedUtc,
+    string SourceType);

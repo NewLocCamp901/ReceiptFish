@@ -2,25 +2,16 @@ namespace ReceiptFish.Web.Application.SearchEdit;
 
 public interface ISearchEditService
 {
-    Task<IReadOnlyList<SearchImageSummary>> SearchImagesAsync(SearchImagesRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ImageSearchResult>> SearchImagesAsync(SearchImagesRequest request, CancellationToken cancellationToken = default);
+    Task<ImageSearchResult?> GetImageAsync(long accountId, long imageId, string actorId, CancellationToken cancellationToken = default);
     Task<bool> UpdateImageMetadataAsync(UpdateImageMetadataRequest request, CancellationToken cancellationToken = default);
     Task<EditedImageIntentResponse> CreateEditedImageIntentAsync(CreateEditedImageIntentRequest request, CancellationToken cancellationToken = default);
-    Task<SearchImageSummary?> FinalizeEditedImageAsync(FinalizeEditedImageRequest request, CancellationToken cancellationToken = default);
+    Task<ImageSearchResult?> FinalizeEditedImageAsync(FinalizeEditedImageRequest request, CancellationToken cancellationToken = default);
 }
 
-public sealed record SearchImagesRequest(
-    long AccountId,
-    string ActorId,
-    long? CompanyId,
-    string? Query,
-    int Take = 100);
+public sealed record SearchImagesRequest(long AccountId, string ActorId, long? CompanyId, string? SearchText);
 
-public sealed record UpdateImageMetadataRequest(
-    long AccountId,
-    long ImageId,
-    string ActorId,
-    string Notes,
-    string? MetadataJson);
+public sealed record UpdateImageMetadataRequest(long AccountId, long ImageId, string ActorId, string InputText, string MetadataJson);
 
 public sealed record CreateEditedImageIntentRequest(
     long AccountId,
@@ -28,8 +19,7 @@ public sealed record CreateEditedImageIntentRequest(
     string ActorId,
     string FileName,
     string ContentType,
-    long FileSizeBytes,
-    string? RevisionNotes);
+    long FileSizeBytes);
 
 public sealed record EditedImageIntentResponse(
     string StorageProvider,
@@ -37,8 +27,7 @@ public sealed record EditedImageIntentResponse(
     string ObjectKey,
     string UploadUrl,
     DateTimeOffset ExpiresUtc,
-    long MaxFileSizeBytes,
-    string OriginalObjectKey);
+    long MaxFileSizeBytes);
 
 public sealed record FinalizeEditedImageRequest(
     long AccountId,
@@ -48,19 +37,19 @@ public sealed record FinalizeEditedImageRequest(
     string ContentType,
     long FileSizeBytes,
     string ObjectKey,
-    string? RevisionNotes);
+    string RevisionNotes);
 
-public sealed record SearchImageSummary(
+public sealed record ImageSearchResult(
     long ImageId,
     long AccountId,
     long CompanyId,
-    string CompanyName,
     string FileName,
     string ContentType,
     long FileSizeBytes,
+    string StorageProvider,
     string ObjectKey,
-    string Notes,
+    string InputText,
     string MetadataJson,
-    string UploadedByUserId,
     DateTimeOffset UploadedUtc,
-    DateTimeOffset UpdatedUtc);
+    DateTimeOffset UpdatedUtc,
+    string SourceType);

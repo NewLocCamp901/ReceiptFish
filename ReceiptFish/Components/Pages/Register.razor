@@ -1,0 +1,93 @@
+@page "/register"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.ComponentModel.DataAnnotations
+@using System.Text.Json
+@using ReceiptFish.Web.Application.Onboarding
+@using ReceiptFish.Web.Infrastructure.Persistence.Enums
+@inject IOnboardingService OnboardingService
+@inject NavigationManager Navigation
+
+<PageTitle>Register Your Firm</PageTitle>
+
+<h1>Register Your Firm</h1>
+
+<EditForm Model="model" OnValidSubmit="ContinueAsync" FormName="register">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div><label>Registrant Name</label><InputText @bind-Value="model.RegistrantName" /></div>
+    <div><label>Email</label><InputText @bind-Value="model.Email" /></div>
+    <div><label>Phone</label><InputText @bind-Value="model.PhoneNumber" /></div>
+    <div><label>Firm Name</label><InputText @bind-Value="model.FirmName" /></div>
+    <div><label>Billing Address</label><InputTextArea @bind-Value="model.BillingAddress" /></div>
+    <div>
+        <label>Subscription</label>
+        <InputSelect @bind-Value="model.Subscription">
+            <option value="Starter">Starter</option>
+            <option value="Professional">Professional</option>
+        </InputSelect>
+    </div>
+
+    <button type="submit">Continue to Checkout</button>
+    <a href="/">Cancel</a>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <p role="alert">@message</p>
+}
+
+@code {
+    private readonly RegistrationModel model = new();
+    private string message = string.Empty;
+
+    private async Task ContinueAsync()
+    {
+        message = string.Empty;
+
+        var billingAddressJson = JsonSerializer.Serialize(new
+        {
+            address = model.BillingAddress
+        });
+
+        try
+        {
+            var draftId = await OnboardingService.CreateRegistrationDraftAsync(new CreateRegistrationDraftRequest(
+                model.Email,
+                model.RegistrantName,
+                model.FirmName,
+                model.PhoneNumber,
+                billingAddressJson,
+                model.Subscription,
+                RegistrationDraftStatus.Draft));
+
+            await OnboardingService.MarkRegistrationDraftCheckoutPendingAsync(draftId);
+            Navigation.NavigateTo($"/checkout?draftId={draftId}");
+        }
+        catch (Exception)
+        {
+            message = "Registration could not be saved. Please try again.";
+        }
+    }
+
+    private sealed class RegistrationModel
+    {
+        [Required]
+        public string RegistrantName { get; set; } = string.Empty;
+
+        [Required, EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        public string? PhoneNumber { get; set; }
+
+        [Required]
+        public string FirmName { get; set; } = string.Empty;
+
+        [Required]
+        public string BillingAddress { get; set; } = string.Empty;
+
+        [Required]
+        public string Subscription { get; set; } = "Starter";
+    }
+}

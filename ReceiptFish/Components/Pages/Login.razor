@@ -1,5 +1,4 @@
 @page "/login"
-@rendermode InteractiveServer
 @attribute [AllowAnonymous]
 @using Microsoft.AspNetCore.Identity
 @using ReceiptFish.Web.Infrastructure.Identity
@@ -38,7 +37,9 @@
 </nav>
 
 @code {
-    private readonly LoginModel model = new();
+    [SupplyParameterFromForm(FormName = "login")]
+    private LoginModel model { get; set; } = new();
+
     private string message = string.Empty;
 
     private async Task LoginAsync()

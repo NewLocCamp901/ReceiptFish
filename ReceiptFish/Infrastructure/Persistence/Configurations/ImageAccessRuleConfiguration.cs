@@ -29,7 +29,7 @@ public sealed class ImageAccessRuleConfiguration : IEntityTypeConfiguration<Imag
             .HasForeignKey(x => x.AccountId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne<Image>()
+        builder.HasOne(x => x.Image)
             .WithMany()
             .HasForeignKey(x => x.ImageId)
             .OnDelete(DeleteBehavior.Restrict);

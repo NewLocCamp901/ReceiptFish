@@ -17,7 +17,7 @@ namespace ReceiptFish.Web.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -446,6 +446,10 @@ namespace ReceiptFish.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("StorageVersionId")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTimeOffset>("UpdatedUtc")
                         .HasColumnType("datetimeoffset");
@@ -965,6 +969,78 @@ namespace ReceiptFish.Web.Migrations
                     b.ToTable("SubscriptionCheckoutAttempts", (string)null);
                 });
 
+            modelBuilder.Entity("ReceiptFish.Web.Infrastructure.Persistence.Entities.UploadIntent", b =>
+                {
+                    b.Property<Guid>("UploadIntentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AccountId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ActorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("BucketName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CompletedImageId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("ExpiresUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("StorageProvider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("UploadIntentId");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("CompletedImageId");
+
+                    b.HasIndex("ObjectKey")
+                        .IsUnique();
+
+                    b.ToTable("UploadIntents", (string)null);
+                });
+
             modelBuilder.Entity("ReceiptFish.Web.Infrastructure.Persistence.Entities.UploadPointsMonthly", b =>
                 {
                     b.Property<long>("UploadPointsMonthlyId")
@@ -980,6 +1056,7 @@ namespace ReceiptFish.Web.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<int>("PointsTotal")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("UpdatedUtc")
@@ -1206,7 +1283,7 @@ namespace ReceiptFish.Web.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("ReceiptFish.Web.Infrastructure.Persistence.Entities.Image", null)
+                    b.HasOne("ReceiptFish.Web.Infrastructure.Persistence.Entities.Image", "Image")
                         .WithMany()
                         .HasForeignKey("ImageId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1217,6 +1294,8 @@ namespace ReceiptFish.Web.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Image");
                 });
 
             modelBuilder.Entity("ReceiptFish.Web.Infrastructure.Persistence.Entities.ImageRevision", b =>
@@ -1341,6 +1420,34 @@ namespace ReceiptFish.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("RegistrationDraft");
+                });
+
+            modelBuilder.Entity("ReceiptFish.Web.Infrastructure.Persistence.Entities.UploadIntent", b =>
+                {
+                    b.HasOne("ReceiptFish.Web.Infrastructure.Persistence.Entities.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReceiptFish.Web.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReceiptFish.Web.Infrastructure.Persistence.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReceiptFish.Web.Infrastructure.Persistence.Entities.Image", "CompletedImage")
+                        .WithMany()
+                        .HasForeignKey("CompletedImageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CompletedImage");
                 });
 
             modelBuilder.Entity("ReceiptFish.Web.Infrastructure.Persistence.Entities.UploadPointsMonthly", b =>

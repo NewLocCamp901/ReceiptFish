@@ -11,7 +11,7 @@
 - Stripe: Scaffold integration + webhook handling
 - Twilio SMS: Integration seams and webhook intake scaffold
 - Email intake pipeline: Inbound email processing extracts attachments and associates subject/body text to image metadata in SQL Server.
-- Mobile app: Deferred to phase 2
+- Mobile browsers on phones: include a camera-first upload page reached from the dashboard upload tab as part of the primary plan.
 - Image editing UI: Telerik Blazor UI Image Editor for Accountant role edits on uploaded images
 - UI design references: numbered image files in `ReceiptFish/Planning` are visual references only and are not runtime page assets.
 
@@ -76,6 +76,8 @@ Build a modern .NET 10 solution with a Blazor Web front end and a dedicated API 
    - Implement demo pages (3-5) with ephemeral page/session state by default.
    - Implement registration/checkout/login flows (6-8).
    - Implement role-aware dashboard workflows (9-13).
+   - For phone browsers that navigate to Dashboard Upload, route to a mobile upload page.
+   - Mobile upload page is camera-first and still requires selecting the related company and optional comments.
    - Integrate Telerik Blazor UI Image Editor where specified.
 
 9. Implement upload points and reporting rules
@@ -90,7 +92,7 @@ Build a modern .NET 10 solution with a Blazor Web front end and a dedicated API 
 
 ## Core Functional Requirements Captured
 
-- Receipt intake channels: web upload now; email/SMS intake scaffolding in v1; phone app in phase 2.
+- Receipt intake channels: web upload plus mobile-app camera-first upload flow with company selection and comments, with email/SMS intake scaffolding in v1.
 - Multi-contact identity mapping for senders (multiple emails and phone numbers).
 - Registration creates an Account from registrant name and firm, and `AccountId` is used to associate all accountants/users in that tenant.
 - Only two roles: Accountant and Client.

@@ -13,6 +13,7 @@ public interface IApplicationDbContext
     DbSet<UserPermissionScope> UserPermissionScopes { get; }
     DbSet<RegistrationDraft> RegistrationDrafts { get; }
     DbSet<SubscriptionCheckoutAttempt> SubscriptionCheckoutAttempts { get; }
+    DbSet<UploadIntent> UploadIntents { get; }
     DbSet<Image> Images { get; }
     DbSet<UploadPointsMonthly> UploadPointsMonthlies { get; }
     DbSet<ImageAccessRule> ImageAccessRules { get; }

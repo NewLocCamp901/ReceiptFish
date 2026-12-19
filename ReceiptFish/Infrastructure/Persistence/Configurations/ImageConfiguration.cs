@@ -45,6 +45,9 @@ public sealed class ImageConfiguration : IEntityTypeConfiguration<Image>
             .HasMaxLength(200)
             .IsRequired();
 
+        builder.Property(x => x.StorageVersionId)
+            .HasMaxLength(500);
+
         builder.Property(x => x.InputText)
             .IsRequired();
 

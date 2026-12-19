@@ -104,6 +104,10 @@ Reference: `9-Dashboard-Upload Tab.jpg`
 - Uploads (<5 MB) use signed URL upload flow to Backblaze via API.
 - Save metadata/notes/company and storage identifiers to SQL.
 - Show uploaded files and inbound email/text processed images list.
+- Phone-browser behavior:
+  - If a user is accessing Dashboard Upload from a phone browser, route to a mobile upload page instead of the standard upload layout.
+  - Mobile upload page is camera-first, then captures required company selection and optional comments before submit.
+  - Same API contracts and authorization rules apply; mobile flow changes presentation, not security rules.
 
 ## Page 10 - Dashboard Search & Edit (`/dashboard/search-edit`)
 Reference: `10-Dashboard-SearchEdit.jpg`

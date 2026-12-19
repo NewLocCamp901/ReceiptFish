@@ -1,5 +1,7 @@
+using Amazon.S3;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ReceiptFish.Web.Infrastructure.Bootstrap;
 using ReceiptFish.Web.Application.Abstractions;
 using ReceiptFish.Web.Infrastructure.Identity;
@@ -55,6 +57,13 @@ public static class DependencyInjection
         services.AddHostedService<BootstrapAdminHostedService>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
 
+        services
+            .AddOptions<BackblazeStorageOptions>()
+            .Bind(configuration.GetSection(BackblazeStorageOptions.SectionName));
+        services.AddSingleton<IAmazonS3>(provider => BackblazeClientFactory.Create(
+            provider.GetRequiredService<IOptions<BackblazeStorageOptions>>()));
+        services.AddSingleton<BackblazeFileStorageService>();
+        services.AddSingleton<IVerifiedFileStorageService>(provider => provider.GetRequiredService<BackblazeFileStorageService>());
         services
             .AddOptions<StripeProviderOptions>()
             .Bind(configuration.GetSection(StripeProviderOptions.SectionName));

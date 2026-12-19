@@ -5,7 +5,7 @@ using ReceiptFish.Web.Infrastructure.Persistence.Enums;
 
 namespace ReceiptFish.Web.Application.Uploads;
 
-public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorageService fileStorageService) : IUploadsService
+public sealed class UploadsService(IApplicationDbContext dbContext, IVerifiedFileStorageService fileStorageService) : IUploadsService
 {
     public const long MaxFileSizeBytes = 5 * 1024 * 1024;
 
@@ -29,6 +29,23 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
             request.ContentType,
             cancellationToken);
 
+        dbContext.UploadIntents.Add(new UploadIntent
+        {
+            UploadIntentId = Guid.NewGuid(),
+            AccountId = request.AccountId,
+            CompanyId = request.CompanyId,
+            ActorUserId = request.ActorId,
+            FileName = request.FileName,
+            ContentType = request.ContentType,
+            FileSizeBytes = request.FileSizeBytes,
+            Notes = request.Notes ?? string.Empty,
+            StorageProvider = result.StorageProvider,
+            BucketName = result.BucketName,
+            ObjectKey = result.ObjectKey,
+            ExpiresUtc = result.ExpiresUtc
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+
         return new UploadIntentResponse(
             result.StorageProvider,
             result.BucketName,
@@ -43,35 +60,53 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
         ValidateUpload(request.FileName, request.ContentType, request.FileSizeBytes);
         await ValidateUploadAccessAsync(request.AccountId, request.CompanyId, request.ActorId, cancellationToken);
 
-        var existing = await dbContext.Images
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x =>
-                x.AccountId == request.AccountId &&
-                x.CompanyId == request.CompanyId &&
-                x.UploadedByUserId == request.ActorId &&
-                x.ObjectKey == request.ObjectKey,
-                cancellationToken);
-
-        if (existing is not null)
+        var intent = await dbContext.UploadIntents.SingleOrDefaultAsync(x => x.ObjectKey == request.ObjectKey, cancellationToken);
+        if (intent is null || intent.AccountId != request.AccountId || intent.CompanyId != request.CompanyId || intent.ActorUserId != request.ActorId)
         {
-            var existingPoints = CalculateUploadPoints(existing.FileSizeBytes);
-            return ToSummary(existing, existingPoints);
+            throw new UnauthorizedAccessException("The upload intent is invalid for this user.");
+        }
+
+        if (intent.FileName != request.FileName || intent.ContentType != request.ContentType ||
+            intent.FileSizeBytes != request.FileSizeBytes || intent.Notes != (request.Notes ?? string.Empty))
+        {
+            throw new ArgumentException("The upload details do not match the upload intent.");
+        }
+
+        if (intent.CompletedImageId is not null)
+        {
+            var existing = await dbContext.Images.AsNoTracking().SingleAsync(x => x.ImageId == intent.CompletedImageId, cancellationToken);
+            return ToSummary(existing, CalculateUploadPoints(existing.FileSizeBytes));
         }
 
         var now = DateTimeOffset.UtcNow;
+        if (intent.ExpiresUtc <= now)
+        {
+            throw new InvalidOperationException("The upload intent has expired.");
+        }
+
+        var stored = await fileStorageService.GetStoredObjectAsync(intent.ObjectKey, cancellationToken);
+        if (stored is null || stored.StorageProvider != intent.StorageProvider || stored.BucketName != intent.BucketName ||
+            stored.ObjectKey != intent.ObjectKey || stored.FileSizeBytes != intent.FileSizeBytes ||
+            !string.Equals(stored.ContentType, intent.ContentType, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(stored.VersionId) || stored.VersionId == "null")
+        {
+            throw new InvalidOperationException("The uploaded file could not be verified.");
+        }
+
         var image = new Image
         {
-            AccountId = request.AccountId,
-            CompanyId = request.CompanyId,
-            UploadedByUserId = request.ActorId,
+            AccountId = intent.AccountId,
+            CompanyId = intent.CompanyId,
+            UploadedByUserId = intent.ActorUserId,
             SourceType = ImageSourceType.WebUpload,
-            FileName = request.FileName,
-            ContentType = request.ContentType,
-            FileSizeBytes = request.FileSizeBytes,
-            StorageProvider = "Local",
-            ObjectKey = request.ObjectKey,
-            BucketName = "receipt-fish-local",
-            InputText = request.Notes ?? string.Empty,
+            FileName = intent.FileName,
+            ContentType = stored.ContentType,
+            FileSizeBytes = stored.FileSizeBytes,
+            StorageProvider = stored.StorageProvider,
+            ObjectKey = stored.ObjectKey,
+            BucketName = stored.BucketName,
+            StorageVersionId = stored.VersionId,
+            InputText = intent.Notes,
             MetadataJson = "{}",
             UploadedUtc = now,
             CreatedUtc = now,
@@ -79,22 +114,21 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
         };
 
         dbContext.Images.Add(image);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
+        intent.CompletedImage = image;
         dbContext.ImageAccessRules.Add(new ImageAccessRule
         {
-            AccountId = request.AccountId,
-            ImageId = image.ImageId,
-            UserId = request.ActorId,
+            AccountId = intent.AccountId,
+            Image = image,
+            UserId = intent.ActorUserId,
             CanRead = true,
             CanWrite = true,
             CanDelete = true,
-            GrantedByUserId = request.ActorId,
+            GrantedByUserId = intent.ActorUserId,
             CreatedUtc = now
         });
 
-        var points = CalculateUploadPoints(request.FileSizeBytes);
-        await AddMonthlyPointsAsync(request.AccountId, points, now, cancellationToken);
+        var points = CalculateUploadPoints(stored.FileSizeBytes);
+        await AddMonthlyPointsAsync(intent.AccountId, points, now, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return ToSummary(image, points);
@@ -102,7 +136,7 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
 
     public async Task<IReadOnlyList<UploadSummary>> ListRecentUploadsAsync(long accountId, long? companyId, string actorId, CancellationToken cancellationToken = default)
     {
-        await ValidateListAccessAsync(accountId, companyId, actorId, cancellationToken);
+        var actor = await ValidateListAccessAsync(accountId, companyId, actorId, cancellationToken);
 
         var query = dbContext.Images
             .AsNoTracking()
@@ -111,6 +145,17 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
         if (companyId.HasValue)
         {
             query = query.Where(x => x.CompanyId == companyId.Value);
+        }
+        else if (actor.RoleType == RoleType.Client)
+        {
+            query = query.Where(x => dbContext.ClientCompanyMemberships.Any(m =>
+                m.AccountId == accountId && m.ClientUserId == actorId && m.CompanyId == x.CompanyId));
+        }
+        else
+        {
+            query = query.Where(x => dbContext.UserPermissionScopes.Any(s =>
+                s.AccountId == accountId && s.UserId == actorId && s.ScopeType == PermissionScopeType.Company &&
+                s.ScopeCompanyId == x.CompanyId && (s.CanRead || s.IsAdministrator)));
         }
 
         var items = await query
@@ -190,7 +235,7 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
         }
     }
 
-    private async Task ValidateListAccessAsync(long accountId, long? companyId, string actorId, CancellationToken cancellationToken)
+    private async Task<Infrastructure.Identity.ApplicationUser> ValidateListAccessAsync(long accountId, long? companyId, string actorId, CancellationToken cancellationToken)
     {
         var actor = await dbContext.Users
             .AsNoTracking()
@@ -205,6 +250,8 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IFileStorage
         {
             await ValidateListCompanyAccessAsync(actor, accountId, companyId.Value, cancellationToken);
         }
+
+        return actor;
     }
 
     private async Task ValidateListCompanyAccessAsync(Infrastructure.Identity.ApplicationUser actor, long accountId, long companyId, CancellationToken cancellationToken)

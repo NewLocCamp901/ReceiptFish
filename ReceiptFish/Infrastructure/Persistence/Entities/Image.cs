@@ -15,6 +15,7 @@ public sealed class Image
     public string StorageProvider { get; set; } = "BackblazeB2";
     public string ObjectKey { get; set; } = string.Empty;
     public string BucketName { get; set; } = string.Empty;
+    public string? StorageVersionId { get; set; }
     public string InputText { get; set; } = string.Empty;
     public string MetadataJson { get; set; } = string.Empty;
     public DateTimeOffset UploadedUtc { get; set; }

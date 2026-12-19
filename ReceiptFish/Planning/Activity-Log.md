@@ -149,7 +149,7 @@ Added onboarding application service and API endpoints:
   - `ReceiptFish.Tests/SqlServerIntegrationTests.cs`
   - `ReceiptFish.Tests/*Tests.cs`
 
-## Current State
+## Historical Current State (after Step 27)
 - Database plan phases 1–7 are implemented and checkpoint-validated.
 - Bootstrap seeding scaffold is implemented and disabled by default.
 - Onboarding, companies/users management, scoped authorization hardening, identity/auth policies, and dashboard/public Blazor workflows are implemented through step 27.
@@ -157,7 +157,7 @@ Added onboarding application service and API endpoints:
 - Post-merge package warning/vulnerability remediation is completed.
 - Planning docs and deployment runbook reflect implementation and operational steps through the remediation update.
 
-## Resume Point
+## Historical Resume Point (after Step 27)
 - Last completed implementation step: post-merge warning and vulnerability remediation (`Step 27`).
 - Last completed validation step:
   - `dotnet build .\ReceiptFish.slnx` succeeded with 0 warnings;
@@ -467,18 +467,110 @@ Implemented inbound processing visibility in the dashboard:
 - Confirmed route alignment with the planned provider API structure.
 - This is a configuration checkpoint only; webhook code handling is still pending implementation.
 
-## Resume Point
-- Last completed implementation step:
-  - Stripe webhook destination configured (`Step 28` configuration checkpoint).
+## 29) Local provider secrets configured
+- Added Twilio, Backblaze B2, and Stripe configuration values to the local .NET User Secrets store for development.
+- Stripe values belong to the Stripe test account and are for test-mode use only.
+- No credential values are recorded in this activity log.
+
+## 30) Mobile upload planning update added
+- Updated `Planning/Initial-plan.md` to include mobile-only dashboard upload behavior.
+- Documented that mobile app users navigating to Dashboard Upload should be routed to a dedicated mobile-only page with camera-first upload flow.
+- Documented that the mobile flow must still capture company selection and optional comments and continue to use existing API authorization contracts.
+- Removed temporary `scripts/Set-BackblazeUserSecrets.ps1` per user preference to avoid keeping the script in the repository.
+
+## 31) Mobile camera-first scope promoted to primary plan
+- Updated `Planning/Initial-plan.md` to remove phase-2 wording for mobile-only camera-first upload.
+- Confirmed mobile-only dashboard upload routing and camera-first behavior are now primary-plan scope.
+
+## Historical Resume Point (after Step 31)
+- Last completed implementation/configuration step:
+  - Mobile camera-first upload scope promoted to primary plan (`Step 31`).
 - Last completed validation step:
   - Solution build succeeded with `0` warnings.
   - Vulnerability scan reported no vulnerable packages across all projects.
 
-## Next Action (for new session)
-1. Implement `POST /api/providers/stripe/webhook` endpoint in the web API.
-2. Validate Stripe webhook signature using `Stripe:WebhookSecret`.
-3. Handle required Stripe checkout events and map them to onboarding payment-result processing.
-4. Add/update tests for webhook signature validation, event routing, and idempotent result handling.
-5. Add real Twilio SDK SMS and inbound webhook/signature implementation when Twilio credentials are available.
-6. Add richer workflow tests and rendered interaction coverage for public and dashboard pages.
-7. Push migrations to Everleap SQL Server after the new connection secret is configured by the user.
+## Historical Next Actions (after Step 31)
+1. Define how the app identifies "mobile app" context at runtime and map `/dashboard/upload` to the new mobile-only camera-first page for that context.
+2. Design and implement the mobile-only upload page UX (camera-first capture, company selection, optional comments, and submit).
+3. Ensure the mobile upload page reuses current upload API contracts and permission checks without introducing weaker authorization paths.
+4. Implement `POST /api/providers/stripe/webhook` endpoint in the web API.
+5. Validate Stripe webhook signature using `Stripe:WebhookSecret`; use test-mode credentials and Stripe CLI forwarding for local webhook testing.
+6. Handle required Stripe checkout events and map them to onboarding payment-result processing.
+7. Add/update tests for webhook signature validation, event routing, idempotent result handling, and mobile upload routing behavior.
+8. Implement real Twilio SDK SMS and inbound webhook/signature handling using the configured development credentials.
+9. Add Backblaze configuration binding and S3-compatible storage integration using the configured B2 values.
+10. Push migrations to Everleap SQL Server after the new connection secret is configured by the user.
+
+## 32) Phone-browser upload routing started
+- Selected mobile browsers on phones as the trigger, rather than a native app or installed web app. Browser mobile hints and phone user-agent fallback are presentation heuristics only, not authorization checks.
+- Added routing from `/dashboard/upload` to the authenticated `/dashboard/upload/mobile` destination for recognized phones; desktop and tablet browsers stay on the existing route.
+- The mobile destination explicitly indicates that camera upload is not yet available.
+- Discovered that the existing dashboard upload opens the selected file but does not transfer its contents; finalization records metadata and upload points without verifying stored bytes. The local storage provider returns an upload URL, but no content endpoint is implemented. Do not copy this behavior into the mobile flow or treat an intent as a completed upload.
+- Validation: solution build succeeded; all 48 targeted `PageNavigationTests` passed. Browser-level redirect testing remains outstanding.
+
+## 33) Verified upload groundwork implemented
+- Added a Backblaze S3-compatible provider, strongly typed configuration, short-lived signed PUT URLs, and object metadata/version checks. Credentials remain in user secrets or host settings.
+- Added persisted upload intents bound to account, company, user, file details, and expiry. Finalization checks the stored object's provider, bucket, key, size, content type, and immutable version before recording image metadata, access rules, and points in one save.
+- The desktop dashboard now sends the selected file to the signed URL before requesting finalization. Added migration `AddVerifiedUploadIntents`; it has been tested on an isolated temporary SQL Server database but not applied to the configured application database.
+- Restricted unfiltered recent-upload results to companies the user is authorized to read.
+- Validation: solution build succeeded; all 176 .NET tests passed; the EF model matches the last migration; the vulnerability scan found no vulnerable packages. The headless Edge transfer harness passed with mocked HTTP responses; it does not test a real Backblaze upload or bucket CORS.
+- The installed EF CLI reports that its version (`10.0.0`) is older than the runtime (`10.0.16`); migration generation and model verification succeeded despite the warning.
+- Remaining risks: signed PUTs are not size-limited at the storage boundary; abandoned objects/intents need cleanup; the edited-image flow remains on the older unverified local provider; and version-specific downloads have not been implemented. Do not treat this as production-ready until addressed.
+
+## 34) Handoff and next-action decisions
+- The user selected the configured isolated Backblaze test bucket for live upload validation and authorized applying `AddVerifiedUploadIntents` only if the effective application database is verified to be local development.
+- Neither the live Backblaze test nor the application database migration has been run. The temporary SQL Server integration-test database was migrated and removed by the test; it is not the application database.
+- No credentials, connection strings, signed URLs, or other secret values are recorded in this log.
+- The user requested that this session log progress and next actions only; no further coding or deployment is authorized as part of this logging request.
+
+## 35) Development database target safety check
+- Examined the web application's database registration and Development configuration precedence without recording connection values or credentials.
+- The effective Development connection comes from local user secrets. Its configured server is not a loopback name, does not match this computer's name, and does not resolve exclusively to addresses on this computer; it is therefore not confirmed to be a local development database.
+- No database connection, migration, or other database change was attempted. `AddVerifiedUploadIntents` remains unapplied to the configured application database unless independently established otherwise.
+- Next step: ask the user to configure a confirmed local development database and recheck the effective connection, or identify and explicitly authorize the existing target before any remote database change.
+
+## 36) Dedicated local development database configured
+- The user chose a local database. Verified that SQL Server LocalDB is available and that the dedicated `ReceiptFishLocalDevelopment` database did not already exist.
+- Configured the `http` and `https` development launch profiles to use that LocalDB database with Windows authentication, without changing the existing connection in user secrets. Launches without those profiles and EF commands may still use the existing secret or other configuration; see `Deployment-plan.md` for the explicit local migration command.
+- Applied all six migrations, including `AddVerifiedUploadIntents`, to the explicitly selected LocalDB database. Verified the migration history, `UploadIntents` table, and `Images.StorageVersionId` column. No remote database was changed.
+- Validation: solution build succeeded and the targeted `VerifiedUploadSqlServerTests` test passed (1/1). A live Backblaze browser upload was not performed. The new local database is separate and does not contain existing accounts from another database.
+- Next step: validate the configured isolated Backblaze test bucket with a non-sensitive file and the verified local application, including browser PUT/CORS, storage metadata and version ID, finalization, and failure behavior. Clean up only test-created objects and versions; do not expose secrets or signed URLs.
+
+## 37) Backblaze live-test prerequisite check
+- Verified that the migrated local development database is reachable and the required Backblaze configuration fields are present, without recording their values.
+- The effective Backblaze service URL is a bare S3 hostname with surrounding whitespace, not the absolute HTTPS URI required by the current provider. The configured signing region does not match the endpoint's region, even after trimming.
+- For a read-only preflight probe only, constructed an HTTPS endpoint from the trimmed hostname without changing configuration. PUT preflights for `http://localhost:5175` and `https://localhost:7285`, requesting the `Content-Type` header, both returned HTTP 403 `AccessDenied` with no matching CORS allow headers. This alone does not establish whether the configured bucket is incorrect or its CORS rules are missing.
+- No local test account, remote object, object version, or bucket configuration was created or changed; no cleanup was needed. No live browser PUT, stored metadata/version check, finalization, or failure-path validation was performed. No build or test suite was run in this prerequisite-only session.
+- Next step: correct the Development service URL to an absolute HTTPS endpoint and the signing region to the endpoint's region; verify the configured bucket is the authorized isolated test bucket and configure its CORS to allow the exact local origins, `PUT`, and `Content-Type`. Recheck preflight before attempting the live test. Do not record credentials or signed URLs.
+
+## 38) Backblaze prerequisite recheck after user configuration changes
+- The user reported correcting the settings and CORS and selected a recheck-only session. No configuration edits, database access, account creation, signed uploads, or bucket mutations were performed.
+- Checked Development appsettings, local user secrets, and current-process environment overrides in memory. All required Backblaze fields are present; the service URL parses as absolute HTTPS with a recognized Backblaze S3 hostname, and its region matches the configured signing region. Surrounding endpoint whitespace remains, but `System.Uri` accepts it; no normalization was persisted. Neither development launch profile overrides Backblaze settings. A separately running IDE/application process may have different environment overrides.
+- Repeated anonymous `OPTIONS` probes against an object path in the configured bucket for `http://localhost:5175` and `https://localhost:7285`, requesting `PUT` and `content-type`. Both returned HTTP 403 `AccessDenied` without CORS allow-origin, allow-methods, or allow-headers. The probes did not send credentials or write objects.
+- CORS prerequisites remain blocked. These results do not distinguish an incorrect bucket target from missing or mismatched bucket CORS rules, and do not verify credentials or the isolated test bucket's identity.
+- No live browser PUT, stored metadata/version check, finalization, or failure-path validation was performed. No credentials, endpoint/bucket values, signed URLs, or provider response bodies were logged. No cleanup is needed because no objects or versions were created.
+- Validation: solution build succeeded. Application code was unchanged; automated tests were not rerun. Reviewed the activity-log update for accurate scope and secret-free results.
+- Next step: verify that the effective bucket is the authorized isolated test bucket and inspect its saved S3-compatible CORS rules for both exact origins, `PUT`, and `Content-Type`; repeat the same preflights before any live upload. Configuration changes require separate authorization. After preflights pass and live testing is authorized, use a non-sensitive file and the explicit LocalDB launch profile, verify stored metadata/version and finalization, and clean up only test-created objects/versions. Stripe remains a separate future task: use test-mode credentials and Stripe CLI forwarding for local signature/idempotency testing.
+
+## 39) Local test setup and login cookie fix
+- The user reported saving B2 CORS rules and provided successful HTTP 200 preflight responses for both local origins with `PUT` and `content-type`. The effective application bucket still needs to be confirmed as the authorized isolated test bucket before a live upload.
+- The user ran the local bootstrap with the `https` launch profile; its output reported successful accountant administrator provisioning. A SQL Server MARS/savepoints warning was emitted; no bootstrap failure was reported. No passwords or storage credentials are recorded here.
+- A login attempt failed because the interactive Blazor handler tried to issue an Identity cookie after the response started. Changed the login form to static SSR with form-bound state so cookie creation occurs during the HTTP form POST. The existing active-user check, password verification, lockout behavior, and destination remain in place.
+- Added isolated in-memory HTTP tests for successful cookie issuance and rejection of incorrect passwords, inactive users, and missing users. The isolated solution build and all 180 tests passed. A normal build was blocked by the still-running application locking its executable; validation used separate temporary build artifacts instead. The user's running application must be stopped and restarted to use the fix.
+- The direct `/login` route should be used for the next check; the default unauthenticated Identity redirect path may still point to a route this application does not implement. Browser sign-in and the real B2 upload have not been retested after the fix.
+
+## Current Resume Point
+- The user-reported B2 preflights passed for both local origins after CORS configuration. Confirm the effective app bucket is the authorized isolated test bucket before any live upload.
+- Both development launch profiles target the migrated `ReceiptFishLocalDevelopment` LocalDB database. The pre-existing database connection secret remains unchanged and is not known to be local; do not run an unqualified EF database update against it.
+- The desktop upload implementation and `AddVerifiedUploadIntents` migration are in the workspace. The mobile camera-first page, version-specific downloads, and verified edited-image uploads remain unimplemented.
+- Latest validation: isolated solution build succeeded and all 180 tests passed, including HTTP login tests. The Edge transfer harness used mocked HTTP responses, not a live B2 bucket or browser CORS check.
+- The implementation is not production-ready: the signed PUT does not enforce the 5 MB limit at the storage boundary, expired intents and abandoned objects lack cleanup, and the edited-image flow remains unverified.
+
+## Next Actions (for a future implementation session)
+1. Stop the old app, disable bootstrap in its launch environment, rebuild and restart using the explicit local `https` launch profile, and verify browser sign-in at `/login` without sharing credentials. Investigate the separate default Identity login redirect and the MARS/savepoint warning.
+2. Confirm the effective Backblaze bucket is the authorized isolated test bucket. With live-test authorization, use a non-sensitive file to validate browser PUT, stored metadata and version ID, finalization, and failure behavior. Limit cleanup to test-created objects and versions and coordinate it with test database records; do not expose credentials or signed URLs. Do not claim version-specific download validation until implemented and tested.
+3. Enforce the 5 MB limit at the storage boundary and implement safe cleanup of expired intents and abandoned objects; add coverage for failures and concurrent finalization.
+4. Secure edited-image upload and version-specific download paths, preserving account, company, user, and object-version authorization.
+5. Build and test the phone-browser camera-first upload form with company selection and optional comments, reusing the verified upload flow and existing permissions. Complete browser-level mobile routing tests.
+6. Implement the Stripe webhook, validate signatures and event idempotency, and use Stripe test-mode credentials with Stripe CLI forwarding for local testing.
+7. Complete Twilio integration and, after the user configures the Everleap connection secret and authorizes deployment, apply migrations to Everleap SQL Server.

@@ -17,6 +17,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SubscriptionCheckoutAttempt> SubscriptionCheckoutAttempts => Set<SubscriptionCheckoutAttempt>();
     public DbSet<AccountantClientAccess> AccountantClientAccesses => Set<AccountantClientAccess>();
     public DbSet<UserPermissionScope> UserPermissionScopes => Set<UserPermissionScope>();
+    public DbSet<UploadIntent> UploadIntents => Set<UploadIntent>();
     public DbSet<Image> Images => Set<Image>();
     public DbSet<ImageRevision> ImageRevisions => Set<ImageRevision>();
     public DbSet<ImageAccessRule> ImageAccessRules => Set<ImageAccessRule>();

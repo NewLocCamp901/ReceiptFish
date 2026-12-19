@@ -31,6 +31,20 @@ public sealed class PageNavigationTests
     }
 
     [Theory]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", null, true)]
+    [InlineData("Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 Mobile Safari/537.36", null, true)]
+    [InlineData("Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 Safari/537.36", null, false)]
+    [InlineData("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)", null, false)]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", null, false)]
+    [InlineData(null, null, false)]
+    [InlineData("unrecognized", true, true)]
+    [InlineData("Android Mobile", false, false)]
+    public void PhoneBrowserPolicy_UsesMobileHintOrPhoneUserAgent(string? userAgent, bool? mobileHint, bool expected)
+    {
+        Assert.Equal(expected, PhoneBrowserPolicy.IsPhoneBrowser(userAgent, mobileHint));
+    }
+
+    [Theory]
     [InlineData("/")]
     [InlineData("/login")]
     [InlineData("/forgot-password")]
@@ -40,6 +54,7 @@ public sealed class PageNavigationTests
     [InlineData("/demo/email")]
     [InlineData("/demo/text")]
     [InlineData("/dashboard/upload")]
+    [InlineData("/dashboard/upload/mobile")]
     [InlineData("/dashboard/search-edit")]
     [InlineData("/dashboard/reports")]
     [InlineData("/dashboard/companies")]
@@ -59,6 +74,7 @@ public sealed class PageNavigationTests
 
     [Theory]
     [InlineData("/dashboard/upload")]
+    [InlineData("/dashboard/upload/mobile")]
     [InlineData("/dashboard/search-edit")]
     [InlineData("/dashboard/reports")]
     [InlineData("/dashboard/companies")]

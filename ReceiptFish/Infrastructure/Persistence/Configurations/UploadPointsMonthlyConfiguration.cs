@@ -18,7 +18,8 @@ public sealed class UploadPointsMonthlyConfiguration : IEntityTypeConfiguration<
             .IsRequired();
 
         builder.Property(x => x.PointsTotal)
-            .IsRequired();
+            .IsRequired()
+            .IsConcurrencyToken();
 
         builder.Property(x => x.CreatedUtc)
             .IsRequired();

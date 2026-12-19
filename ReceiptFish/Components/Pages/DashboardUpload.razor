@@ -8,6 +8,8 @@
 @using ReceiptFish.Web.Application.Uploads
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IUploadsService UploadsService
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Dashboard Upload</PageTitle>
 
@@ -26,7 +28,7 @@
 </div>
 
 <div>
-    <InputFile OnChange="UploadAsync" accept=".pdf,.jpg,.jpeg,.png,.docx" />
+    <InputFile @ref="inputFile" OnChange="UploadAsync" accept=".pdf,.jpg,.jpeg,.png,.docx" disabled="@uploading" />
 </div>
 
 @if (!string.IsNullOrWhiteSpace(message))
@@ -64,6 +66,8 @@
     private string? actorId;
     private string notes = string.Empty;
     private string message = string.Empty;
+    private InputFile? inputFile;
+    private bool uploading;
     private readonly List<UploadSummary> uploads = new();
 
     protected override async Task OnInitializedAsync()
@@ -84,6 +88,32 @@
         await LoadUploadsAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./Components/Pages/DashboardUpload.razor.js");
+            var device = await module.InvokeAsync<BrowserDeviceInfo>("getBrowserDeviceInfo");
+            if (PhoneBrowserPolicy.IsPhoneBrowser(device.UserAgent, device.MobileHint))
+            {
+                Navigation.NavigateTo("/dashboard/upload/mobile", replace: true);
+            }
+        }
+        catch (JSException)
+        {
+            message = "Phone browser detection is unavailable.";
+            StateHasChanged();
+        }
+    }
+
+    private sealed record BrowserDeviceInfo(string? UserAgent, bool? MobileHint);
+
     private async Task UploadAsync(InputFileChangeEventArgs args)
     {
         message = string.Empty;
@@ -100,40 +130,63 @@
             return;
         }
 
+        if (uploading || inputFile?.Element is not { } inputElement)
+        {
+            return;
+        }
+
         var file = args.File;
+        var selectedCompanyId = companyId;
+        var selectedNotes = notes;
+        uploading = true;
 
         try
         {
-            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
-
             var intent = await UploadsService.CreateUploadIntentAsync(new CreateUploadIntentRequest(
                 accountId,
-                companyId,
+                selectedCompanyId,
                 actorId,
                 file.Name,
                 file.ContentType,
                 file.Size,
-                notes));
+                selectedNotes));
+
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./Components/Pages/DashboardUpload.razor.js");
+            await module.InvokeVoidAsync("uploadFile", inputElement, intent.UploadUrl,
+                file.Name, file.Size, file.ContentType);
 
             var result = await UploadsService.FinalizeUploadAsync(new FinalizeUploadRequest(
                 accountId,
-                companyId,
+                selectedCompanyId,
                 actorId,
                 file.Name,
                 file.ContentType,
                 file.Size,
                 intent.ObjectKey,
-                notes));
+                selectedNotes));
 
             if (result is not null)
             {
                 message = $"Uploaded {result.FileName} ({result.UploadPoints} point(s)).";
                 await LoadUploadsAsync();
             }
+            else
+            {
+                message = "The upload could not be finalized.";
+            }
+        }
+        catch (JSException)
+        {
+            message = "The file transfer failed. Please try again.";
         }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
         {
             message = ex.Message;
+        }
+        finally
+        {
+            uploading = false;
         }
     }
 

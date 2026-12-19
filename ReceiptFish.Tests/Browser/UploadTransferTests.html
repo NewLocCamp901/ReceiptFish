@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Upload transfer tests</title></head>
+<body>Running</body>
+<script type="module">
+    import { uploadFile } from "../../ReceiptFish/Components/Pages/DashboardUpload.razor.js";
+
+    const assert = (condition, message) => { if (!condition) throw new Error(message); };
+    const file = new File(["test"], "receipt.pdf", { type: "application/pdf" });
+    const input = { files: [file] };
+    let calls = 0;
+
+    try {
+        window.fetch = async (url, options) => {
+            calls++;
+            assert(url === "https://example.test/upload", "Unexpected URL");
+            assert(options.method === "PUT" && options.body === file, "File bytes were not passed to PUT");
+            assert(options.headers["Content-Type"] === "application/pdf", "Incorrect content type");
+            assert(options.credentials === "omit" && options.redirect === "error", "Unsafe request settings");
+            return { ok: true };
+        };
+        await uploadFile(input, "https://example.test/upload", file.name, file.size, file.type);
+        assert(calls === 1, "Expected one transfer");
+
+        let rejected = false;
+        try { await uploadFile(input, "https://example.test/upload", file.name, file.size + 1, file.type); }
+        catch { rejected = true; }
+        assert(rejected && calls === 1, "Changed file must not be transferred");
+
+        rejected = false;
+        try { await uploadFile(input, "http://example.test/upload", file.name, file.size, file.type); }
+        catch { rejected = true; }
+        assert(rejected && calls === 1, "Insecure URL must not be used");
+
+        window.fetch = async () => ({ ok: false });
+        rejected = false;
+        try { await uploadFile(input, "https://example.test/upload", file.name, file.size, file.type); }
+        catch { rejected = true; }
+        assert(rejected, "Unsuccessful HTTP responses must fail");
+        document.body.textContent = "PASS: upload transfer tests";
+    } catch (error) {
+        document.body.textContent = `FAIL: ${error.message}`;
+    }
+</script>
+</html>

@@ -60,6 +60,22 @@ public sealed class LoginHttpTests
         }
     }
 
+    [Fact]
+    public async Task ProtectedRoute_RedirectsToApplicationLogin()
+    {
+        await using var app = await StartAppAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri(address) };
+
+        using var response = await client.GetAsync("/dashboard/upload");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.NotNull(response.Headers.Location);
+        Assert.Equal("/login", response.Headers.Location!.AbsolutePath);
+        Assert.Contains("ReturnUrl", response.Headers.Location.Query);
+    }
+
     private static async Task<WebApplication> StartAppAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -76,6 +92,11 @@ public sealed class LoginHttpTests
             .AddSignInManager()
             .AddDefaultTokenProviders();
         builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        builder.Services.ConfigureApplicationCookie(options =>
+        {
+            options.LoginPath = "/login";
+            options.AccessDeniedPath = "/login";
+        });
         builder.Services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
         builder.Services.AddAuthorization();
 

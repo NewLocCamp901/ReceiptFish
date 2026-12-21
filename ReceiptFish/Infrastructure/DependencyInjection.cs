@@ -38,7 +38,14 @@ public static class DependencyInjection
             .AddAuthentication(IdentityConstants.ApplicationScheme)
             .AddIdentityCookies();
 
+        services.ConfigureApplicationCookie(options =>
+        {
+            options.LoginPath = "/login";
+            options.AccessDeniedPath = "/login";
+        });
+
         services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, ApplicationUserClaimsPrincipalFactory>();
+
 
         services.AddAuthorization(options =>
         {

@@ -76,6 +76,22 @@ public sealed class LoginHttpTests
         Assert.Contains("ReturnUrl", response.Headers.Location.Query);
     }
 
+    [Theory]
+    [InlineData("/Account/Login")]
+    [InlineData("/Identity/Account/Login")]
+    public async Task IdentityLoginAliases_RenderLoginPage(string path)
+    {
+        await using var app = await StartAppAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+        using var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<h1>Login</h1>", html, StringComparison.Ordinal);
+    }
+
     private static async Task<WebApplication> StartAppAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions

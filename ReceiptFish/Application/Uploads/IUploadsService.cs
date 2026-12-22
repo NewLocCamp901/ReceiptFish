@@ -42,7 +42,9 @@ public sealed record UploadSummary(
     string ContentType,
     long FileSizeBytes,
     string StorageProvider,
+    string BucketName,
     string ObjectKey,
+    string? StorageVersionId,
     string Notes,
     int UploadPoints,
     DateTimeOffset UploadedUtc);

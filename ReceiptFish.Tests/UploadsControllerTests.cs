@@ -148,7 +148,9 @@ public sealed class UploadsControllerTests
                 request.ContentType,
                 request.FileSizeBytes,
                 "Local",
+                "receipt-fish-local",
                 request.ObjectKey,
+                "version-1",
                 request.Notes ?? string.Empty,
                 1,
                 DateTimeOffset.UtcNow));

@@ -109,6 +109,43 @@ public sealed class BackblazeFileStorageServiceTests
         Assert.Contains("X-Amz-Signature=", uri.Query);
     }
 
+    [Fact]
+    public async Task PresignedPut_CanSignContentLengthWithoutNetworkAccess()
+    {
+        var options = Options.Create(new BackblazeStorageOptions
+        {
+            ServiceUrl = "https://s3.us-west-004.backblazeb2.com",
+            Region = "us-west-004",
+            BucketName = "test-bucket",
+            ApplicationKeyId = "test-key-id",
+            ApplicationKey = "test-secret-key"
+        });
+        using var client = BackblazeClientFactory.Create(options);
+        var request = new GetPreSignedUrlRequest
+        {
+            BucketName = "test-bucket",
+            Key = "test-object",
+            Verb = HttpVerb.PUT,
+            ContentType = "application/pdf",
+            Expires = DateTime.UtcNow.AddMinutes(5)
+        };
+        request.Headers.ContentLength = 1024;
+
+        var url = await client.GetPreSignedURLAsync(request);
+        var signedHeaders = new Uri(url).Query.TrimStart('?').Split('&')
+            .Single(part => part.StartsWith("X-Amz-SignedHeaders=", StringComparison.OrdinalIgnoreCase))
+            .Split('=', 2)[1];
+        request.Headers.ContentLength = 1025;
+        var differentLengthUrl = await client.GetPreSignedURLAsync(request);
+        var signature = new Uri(url).Query.TrimStart('?').Split('&')
+            .Single(part => part.StartsWith("X-Amz-Signature=", StringComparison.OrdinalIgnoreCase));
+        var differentSignature = new Uri(differentLengthUrl).Query.TrimStart('?').Split('&')
+            .Single(part => part.StartsWith("X-Amz-Signature=", StringComparison.OrdinalIgnoreCase));
+
+        Assert.Contains("content-length", Uri.UnescapeDataString(signedHeaders).Split(';'));
+        Assert.NotEqual(signature, differentSignature);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("http://example.test")]

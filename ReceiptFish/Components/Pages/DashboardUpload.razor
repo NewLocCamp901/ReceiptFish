@@ -43,6 +43,8 @@
             <th>Type</th>
             <th>Size (MB)</th>
             <th>Points</th>
+            <th>Bucket</th>
+            <th>Version</th>
             <th>Uploaded</th>
         </tr>
     </thead>
@@ -54,6 +56,8 @@
                 <td>@upload.ContentType</td>
                 <td>@((upload.FileSizeBytes / 1048576d).ToString("0.##"))</td>
                 <td>@upload.UploadPoints</td>
+                <td>@upload.BucketName</td>
+                <td>@(string.IsNullOrWhiteSpace(upload.StorageVersionId) ? "(missing)" : upload.StorageVersionId)</td>
                 <td>@upload.UploadedUtc.ToLocalTime().ToString("g")</td>
             </tr>
         }
@@ -168,7 +172,10 @@
 
             if (result is not null)
             {
-                message = $"Uploaded {result.FileName} ({result.UploadPoints} point(s)).";
+                var versionNote = string.IsNullOrWhiteSpace(result.StorageVersionId)
+                    ? "Version metadata missing."
+                    : $"Version {result.StorageVersionId}.";
+                message = $"Uploaded {result.FileName} ({result.UploadPoints} point(s)). {versionNote}";
                 await LoadUploadsAsync();
             }
             else

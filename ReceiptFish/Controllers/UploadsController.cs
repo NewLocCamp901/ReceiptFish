@@ -155,7 +155,9 @@ public sealed class UploadsController(IUploadsService uploadsService) : Controll
             value.ContentType,
             value.FileSizeBytes,
             value.StorageProvider,
+            value.BucketName,
             value.ObjectKey,
+            value.StorageVersionId,
             value.Notes,
             value.UploadPoints,
             value.UploadedUtc);
@@ -195,7 +197,9 @@ public sealed record UploadApiResponse(
     string ContentType,
     long FileSizeBytes,
     string StorageProvider,
+    string BucketName,
     string ObjectKey,
+    string? StorageVersionId,
     string Notes,
     int UploadPoints,
     DateTimeOffset UploadedUtc);

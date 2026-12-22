@@ -69,6 +69,9 @@ public sealed class UploadsServiceTests
         Assert.NotNull(result);
         Assert.Equal(1, result!.UploadPoints);
         Assert.Equal("Fuel receipt", result.Notes);
+        Assert.Equal("BackblazeB2", result.StorageProvider);
+        Assert.Equal("test-bucket", result.BucketName);
+        Assert.Equal("version-1", result.StorageVersionId);
 
         var image = await context.Images.SingleAsync();
         Assert.Equal(accountId, image.AccountId);

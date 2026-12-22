@@ -329,7 +329,9 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IVerifiedFil
             image.ContentType,
             image.FileSizeBytes,
             image.StorageProvider,
+            image.BucketName,
             image.ObjectKey,
+            image.StorageVersionId,
             image.InputText,
             points,
             image.UploadedUtc);

@@ -61,8 +61,7 @@ public static class SignedLengthTransportCheck
                 catch (HttpRequestException ex)
                 {
                     Console.WriteLine($"Loopback {path[1..]}: HttpRequestException, {ex.HttpRequestError}.");
-                    if (path == "/reject") rejectObserved = true;
-                    else abortObserved = true;
+                    if (path == "/abort") abortObserved = true;
                 }
             }
             if (!rejectObserved || !abortObserved || lengths.Count != 2 || lengths.Values.Any(length => length != item.Size))

@@ -28,6 +28,31 @@ public sealed class SignedLengthProbeHttpTests
         Assert.Equal(SignedLengthProbe.TestBytes(RunId, item), handler.Bytes);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task NegativeProbe_PreservesStatusWhenResponseBodyReadFails(int failure)
+    {
+        using var client = new HttpClient(new InterruptedResponseHandler(failure));
+
+        var error = await Assert.ThrowsAsync<SignedLengthResponseReadException>(() =>
+            SignedLengthProbe.UploadMismatchedAsync(client, Url, RunId, SignedLengthProbe.CreateObjects(RunId)[2]));
+
+        Assert.Equal(403, error.Status);
+        Assert.DoesNotContain("simulated", error.Message);
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public async Task NegativeProbe_PropagatesFailureBeforeResponseHeaders()
+    {
+        using var client = new HttpClient(new NoResponseHandler());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            SignedLengthProbe.UploadMismatchedAsync(client, Url, RunId, SignedLengthProbe.CreateObjects(RunId)[2]));
+    }
+
     [Fact]
     public void DescribeOutcome_OnlyIncludesAllowlistedValues()
     {
@@ -47,6 +72,32 @@ public sealed class SignedLengthProbeHttpTests
 
         Assert.Equal(403, result.Status);
         Assert.Null(result.Code);
+    }
+
+    private sealed class NoResponseHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromException<HttpResponseMessage>(new HttpRequestException("simulated"));
+    }
+
+    private sealed class InterruptedResponseHandler(int failure) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StreamContent(new InterruptedStream(failure))
+            });
+    }
+
+    private sealed class InterruptedStream(int failure) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException<int>(failure switch
+            {
+                0 => new IOException("simulated"),
+                1 => new HttpRequestException("simulated"),
+                _ => new OperationCanceledException("simulated")
+            });
     }
 
     private sealed class CaptureHandler(string body) : HttpMessageHandler

@@ -15,6 +15,10 @@ namespace ReceiptFish.LiveUploadHarness;
 public sealed record SignedLengthProbeObject(string Key, int Size, int CaseNumber);
 public sealed record SignedLengthProbeManifest(string RunId, string Bucket, string ServiceUrl, DateTimeOffset ExpiresUtc, SignedLengthProbeObject[] Objects);
 public sealed record SignedLengthProbeResponse(int Status, string? Code);
+public sealed class SignedLengthResponseReadException(int status) : Exception("The probe response body could not be read.")
+{
+    public int Status { get; } = status;
+}
 
 public static class SignedLengthProbe
 {
@@ -135,6 +139,10 @@ public static class SignedLengthProbe
             catch (XmlException)
             {
                 code = null;
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
+            {
+                throw new SignedLengthResponseReadException((int)response.StatusCode);
             }
         }
         return new SignedLengthProbeResponse((int)response.StatusCode, code);
@@ -288,9 +296,12 @@ public static class SignedLengthProbe
         }
         catch (Exception ex)
         {
-            var classification = ex is HttpRequestException requestError
-                ? $"{ex.GetType().Name}, {requestError.HttpRequestError}"
-                : ex.GetType().Name;
+            var classification = ex switch
+            {
+                SignedLengthResponseReadException responseError => $"response body interrupted after {DescribeOutcome(new(responseError.Status, null))}",
+                HttpRequestException requestError => $"{ex.GetType().Name}, {requestError.HttpRequestError}",
+                _ => ex.GetType().Name
+            };
             Console.WriteLine($"Probe stopped during {phase} ({classification}); response details and signed URLs are suppressed.");
             if (manifestCreated)
                 Console.WriteLine("Cleanup was not completed. Preserve the recovery manifest; stop the test browser and wait for URL expiry before investigating its exact test keys. Do not delete unrelated data.");

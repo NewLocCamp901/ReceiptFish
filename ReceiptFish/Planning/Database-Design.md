@@ -238,7 +238,7 @@ Define the SQL Server schema and data relationships for ReceiptFish v1, aligned 
 
 ## Constraints and Validation
 
-- Max upload size: 5 MB enforced in app + validated before storage URL issuance (demo Page 3 capped at 1 MB).
+- Max upload size: 10 MB (10 MiB) validated in the app before storage URL issuance (demo Page 3 capped at 1 MB). Direct signed PUT size enforcement at the storage boundary remains unverified.
 - Allowed file types: `.pdf`, `.jpg`, `.jpeg`, `.png`, `.docx` (extensible).
 - `ObjectKey` required for persisted images.
 - Cross-account FK boundaries must be validated in application layer.

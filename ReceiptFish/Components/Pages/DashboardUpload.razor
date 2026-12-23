@@ -140,6 +140,12 @@
         }
 
         var file = args.File;
+        if (file.Size > ReceiptFish.Web.Application.Uploads.UploadsService.MaxFileSizeBytes)
+        {
+            message = "File size must be no more than 10 MB.";
+            return;
+        }
+
         var selectedCompanyId = companyId;
         var selectedNotes = notes;
         uploading = true;

@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Forms
 @using ReceiptFish.Web.Application.SearchEdit
+@using ReceiptFish.Web.Application.Uploads
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ISearchEditService SearchEditService
 
@@ -196,7 +197,7 @@
 
         try
         {
-            await using var stream = file.OpenReadStream(5 * 1024 * 1024);
+            await using var stream = file.OpenReadStream(UploadsService.MaxFileSizeBytes);
 
             var intent = await SearchEditService.CreateEditedImageIntentAsync(new CreateEditedImageIntentRequest(
                 accountId,

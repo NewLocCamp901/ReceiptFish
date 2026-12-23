@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,28 @@ namespace ReceiptFish.Tests;
 
 public sealed class SearchEditControllerTests
 {
+    [Theory]
+    [InlineData(10 * 1024 * 1024, true)]
+    [InlineData(10 * 1024 * 1024 + 1, false)]
+    public void EditedImageRequests_ValidateFileSizeBoundary(int size, bool valid)
+    {
+        object[] requests =
+        [
+            new CreateEditedImageIntentApiRequest(1, "edited.png", "image/png", size),
+            new FinalizeEditedImageApiRequest(1, "edited.png", "image/png", size, "object", "note")
+        ];
+
+        foreach (var request in requests)
+        {
+            var results = new List<ValidationResult>();
+            Assert.Equal(valid, Validator.TryValidateObject(request, new ValidationContext(request), results, true));
+            if (!valid)
+            {
+                Assert.Contains(results, x => x.MemberNames.Contains("FileSizeBytes"));
+            }
+        }
+    }
+
     [Fact]
     public async Task SearchImages_ReturnsForbidden_WhenActorClaimMissing()
     {
@@ -136,7 +159,7 @@ public sealed class SearchEditControllerTests
 
         public Task<EditedImageIntentResponse> CreateEditedImageIntentAsync(CreateEditedImageIntentRequest request, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new EditedImageIntentResponse("Local", "bucket", "obj", "https://upload.local", DateTimeOffset.UtcNow.AddMinutes(15), 5 * 1024 * 1024));
+            return Task.FromResult(new EditedImageIntentResponse("Local", "bucket", "obj", "https://upload.local", DateTimeOffset.UtcNow.AddMinutes(15), 10 * 1024 * 1024));
         }
 
         public Task<ImageSearchResult?> FinalizeEditedImageAsync(FinalizeEditedImageRequest request, CancellationToken cancellationToken = default)

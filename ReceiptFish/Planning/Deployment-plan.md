@@ -22,7 +22,7 @@
 dotnet ef database update --project .\ReceiptFish\ReceiptFish.csproj --startup-project .\ReceiptFish\ReceiptFish.csproj --context AppDbContext
 ```
 
-8. Before enabling uploads for users, validate direct browser PUT, CORS, provider metadata, and version-specific retention using a dedicated test bucket and non-sensitive test files. The application rejects oversized objects at finalization, but a signed PUT does not currently enforce the 5 MB limit at the storage boundary; address this resource-consumption risk before production. Also implement cleanup for abandoned objects and expired intents.
+8. Before enabling uploads for users, validate direct browser PUT, CORS, provider metadata, and version-specific retention using a dedicated test bucket and non-sensitive test files. The application rejects oversized declared sizes and mismatched stored object sizes at verified-upload finalization, but signed PUT enforcement of the 10 MiB limit at the storage boundary is unverified; address this resource-consumption risk before production. Also implement cleanup for abandoned objects and expired intents and secure the unverified edited-image flow.
 
 ## Local development database
 

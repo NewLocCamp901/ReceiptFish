@@ -22,8 +22,35 @@ public sealed class UploadsServiceTests
             "actor",
             "receipt.pdf",
             "application/pdf",
-            5 * 1024 * 1024 + 1,
+            10 * 1024 * 1024 + 1,
             null)));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.FinalizeUploadAsync(new FinalizeUploadRequest(
+            1, 1, "actor", "receipt.pdf", "application/pdf", 10 * 1024 * 1024 + 1, "object", null)));
+    }
+
+    [Fact]
+    public async Task Upload_AcceptsTenMegabytes_ThroughIntentAndFinalization()
+    {
+        await using var context = CreateContext();
+        var accountId = await CreateAccountAsync(context, "upload-limit");
+        var companyId = await CreateCompanyAsync(context, accountId, "Limit Company");
+        var actor = await CreateUserAsync(context, accountId, "upload-limit", RoleType.Accountant);
+        await AddCompanyScopeAsync(context, accountId, actor.Id, companyId, canWrite: true);
+
+        var storage = new FakeFileStorageService();
+        var service = new UploadsService(context, storage);
+        const int size = 10 * 1024 * 1024;
+        var intent = await service.CreateUploadIntentAsync(new CreateUploadIntentRequest(
+            accountId, companyId, actor.Id, "receipt.pdf", "application/pdf", size, null));
+        Assert.Equal(size, intent.MaxFileSizeBytes);
+        storage.Store(intent, size, "application/pdf");
+
+        var result = await service.FinalizeUploadAsync(new FinalizeUploadRequest(
+            accountId, companyId, actor.Id, "receipt.pdf", "application/pdf", size, intent.ObjectKey, null));
+
+        Assert.NotNull(result);
+        Assert.Equal(size, result.FileSizeBytes);
     }
 
     [Fact]

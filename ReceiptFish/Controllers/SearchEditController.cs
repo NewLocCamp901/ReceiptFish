@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ReceiptFish.Web.Application.SearchEdit;
+using ReceiptFish.Web.Application.Uploads;
 
 namespace ReceiptFish.Web.Controllers;
 
@@ -229,7 +230,7 @@ public sealed record CreateEditedImageIntentApiRequest(
     [property: Range(1, long.MaxValue)] long AccountId,
     [property: Required] string FileName,
     [property: Required] string ContentType,
-    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes);
+    [property: Range(1, UploadsService.MaxFileSizeBytes)] long FileSizeBytes);
 
 public sealed record EditedImageIntentApiResponse(
     string StorageProvider,
@@ -243,7 +244,7 @@ public sealed record FinalizeEditedImageApiRequest(
     [property: Range(1, long.MaxValue)] long AccountId,
     [property: Required] string FileName,
     [property: Required] string ContentType,
-    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes,
+    [property: Range(1, UploadsService.MaxFileSizeBytes)] long FileSizeBytes,
     [property: Required] string ObjectKey,
     string RevisionNotes);
 

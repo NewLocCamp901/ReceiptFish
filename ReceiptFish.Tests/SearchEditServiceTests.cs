@@ -12,6 +12,19 @@ namespace ReceiptFish.Tests;
 public sealed class SearchEditServiceTests
 {
     [Fact]
+    public async Task EditedImage_RejectsMoreThanTenMegabytes()
+    {
+        await using var context = CreateContext();
+        var service = new SearchEditService(context, new FakeFileStorageService());
+        const int size = 10 * 1024 * 1024 + 1;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateEditedImageIntentAsync(
+            new CreateEditedImageIntentRequest(1, 1, "actor", "edited.png", "image/png", size)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.FinalizeEditedImageAsync(
+            new FinalizeEditedImageRequest(1, 1, "actor", "edited.png", "image/png", size, "object", "")));
+    }
+
+    [Fact]
     public async Task SearchImagesAsync_FiltersToClientCompanyMembership()
     {
         await using var context = CreateContext();
@@ -73,7 +86,8 @@ public sealed class SearchEditServiceTests
             accountant.Id,
             "edited.png",
             "image/png",
-            200_000));
+            10 * 1024 * 1024));
+        Assert.Equal(10 * 1024 * 1024, intent.MaxFileSizeBytes);
 
         var edited = await service.FinalizeEditedImageAsync(new FinalizeEditedImageRequest(
             accountId,
@@ -81,11 +95,12 @@ public sealed class SearchEditServiceTests
             accountant.Id,
             "edited.png",
             "image/png",
-            200_000,
+            10 * 1024 * 1024,
             intent.ObjectKey,
             "contrast adjusted"));
 
         Assert.NotNull(edited);
+        Assert.Equal(10 * 1024 * 1024, edited.FileSizeBytes);
         Assert.Equal("Edited", edited!.SourceType);
 
         var revision = await context.ImageRevisions.SingleAsync();

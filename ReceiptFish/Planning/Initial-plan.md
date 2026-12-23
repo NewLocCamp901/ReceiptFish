@@ -30,7 +30,8 @@ Build a modern .NET 10 solution with a Blazor Web front end and a dedicated API 
    - Add entities/value objects for Account, Company, Users, Roles, Receipts, Image ownership/access mapping, Settings, UploadPoints.
    - Create `Account` during registration using registrant name and firm; use `AccountId` as the tenancy key for all accountants and users within that account.
    - The registering/subscribing user automatically becomes an Accountant with Administrator permissions.
-   - Encode constraints: max file size 5 MB, role boundaries for Accountant/Client, and Company-based client grouping.
+   - Encode constraints: max file size 10 MB (10 MiB), role boundaries for Accountant/Client, and Company-based client grouping.
+   - Retain direct browser-to-Backblaze uploads; storage-boundary size enforcement remains unverified (see `Planning/10-MB-Upload-Plan.md`).
 
 2. Define application use cases and contracts
    - Add commands/queries for company/client management, uploads, search, reports, registration/checkout, and reset-policy controls.

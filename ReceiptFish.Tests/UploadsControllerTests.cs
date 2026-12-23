@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,28 @@ namespace ReceiptFish.Tests;
 
 public sealed class UploadsControllerTests
 {
+    [Theory]
+    [InlineData(10 * 1024 * 1024, true)]
+    [InlineData(10 * 1024 * 1024 + 1, false)]
+    public void UploadRequests_ValidateFileSizeBoundary(int size, bool valid)
+    {
+        object[] requests =
+        [
+            new CreateUploadIntentApiRequest(1, 1, "receipt.pdf", "application/pdf", size, null),
+            new FinalizeUploadApiRequest(1, 1, "receipt.pdf", "application/pdf", size, "object", null)
+        ];
+
+        foreach (var request in requests)
+        {
+            var results = new List<ValidationResult>();
+            Assert.Equal(valid, Validator.TryValidateObject(request, new ValidationContext(request), results, true));
+            if (!valid)
+            {
+                Assert.Contains(results, x => x.MemberNames.Contains("FileSizeBytes"));
+            }
+        }
+    }
+
     [Fact]
     public async Task CreateIntent_ReturnsForbidden_WhenActorClaimMissing()
     {
@@ -130,7 +153,7 @@ public sealed class UploadsControllerTests
                 "accounts/1/receipt.pdf",
                 "https://upload.local/test",
                 DateTimeOffset.UtcNow.AddMinutes(15),
-                5 * 1024 * 1024));
+                10 * 1024 * 1024));
         }
 
         public Task<UploadSummary?> FinalizeUploadAsync(FinalizeUploadRequest request, CancellationToken cancellationToken = default)

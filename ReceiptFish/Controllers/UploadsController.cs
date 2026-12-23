@@ -169,7 +169,7 @@ public sealed record CreateUploadIntentApiRequest(
     [property: Range(1, long.MaxValue)] long CompanyId,
     [property: Required] string FileName,
     [property: Required] string ContentType,
-    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes,
+    [property: Range(1, UploadsService.MaxFileSizeBytes)] long FileSizeBytes,
     string? Notes);
 
 public sealed record UploadIntentApiResponse(
@@ -185,7 +185,7 @@ public sealed record FinalizeUploadApiRequest(
     [property: Range(1, long.MaxValue)] long CompanyId,
     [property: Required] string FileName,
     [property: Required] string ContentType,
-    [property: Range(1, 5 * 1024 * 1024)] long FileSizeBytes,
+    [property: Range(1, UploadsService.MaxFileSizeBytes)] long FileSizeBytes,
     [property: Required] string ObjectKey,
     string? Notes);
 

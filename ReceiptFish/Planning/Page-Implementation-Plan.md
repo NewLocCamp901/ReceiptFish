@@ -101,7 +101,7 @@ Reference: `9-Dashboard-Upload Tab.jpg`
   - Accountant: Upload, Search & Edit, Reports, Companies, Users
   - Client: Upload, Search & Edit, Reports
 - Client company selector is fixed to assigned company.
-- Uploads (<5 MB) use signed URL upload flow to Backblaze via API.
+- Uploads up to and including 10 MB (10 MiB) use a signed URL for direct browser-to-Backblaze PUT. Application validation does not prove storage-side size enforcement.
 - Save metadata/notes/company and storage identifiers to SQL.
 - Show uploaded files and inbound email/text processed images list.
 - Phone-browser behavior:
@@ -152,7 +152,7 @@ Reference: `13-Dashboard-Users.jpg`
 - Navigation flow tests for Pages 1-13 paths.
 - Role-based tab/page visibility tests.
 - Permission enforcement tests on Companies and Users pages.
-- Upload and signed-URL workflow tests (including 5 MB cap; 1 MB cap for demo upload page).
+- Upload and signed-URL workflow tests (including 10 MiB boundary; 1 MB cap for demo upload page).
 - Demo page non-persistence tests (Pages 3-5).
 - Search/Edit save-path tests (SQL metadata + Backblaze binary update).
 

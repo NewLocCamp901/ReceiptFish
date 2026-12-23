@@ -677,3 +677,34 @@ Implemented inbound processing visibility in the dashboard:
 - Validation: all 54 standalone harness tests passed, the updated loopback transport check passed, and the solution build succeeded. The standalone harness is outside the solution's normal test run.
 - Resume strategy: reconfirm the effective isolated test bucket and obtain explicit authorization before any new live write or exact-version cleanup. Use the sanitized diagnostics and preserve the manifest if the outcome or browser shutdown is uncertain. Only a matching browser PUT plus demonstrated expected rejection of mismatched and oversized requests can support proceeding with storage-boundary enforcement and coordinated cleanup.
 - Stripe remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency testing.
+
+## 51) Read-only Backblaze CORS preflight recheck
+- The first `--check-storage` run passed version listing and the HTTPS-origin preflight, but inspection found the harness checked only `https://localhost:7285`.
+- Updated `tools/LiveUploadHarness/Program.cs` so the read-only storage check validates `PUT` and `content-type` preflight response headers for both configured local origins: `http://localhost:5175` and `https://localhost:7285`.
+- Reran `dotnet run --project .\\tools\\LiveUploadHarness\\LiveUploadHarness.csproj -- --check-storage`; signed version listing and both CORS preflights passed. The command confirms no database or object was created. No PUT upload was attempted.
+- Next step: the CORS preflight prerequisite is satisfied; before a signed-length probe, reconfirm that effective Development storage config points to the authorized isolated bucket and explicitly authorize the test uploads and exact-version cleanup. CORS success does not prove signed-length enforcement.
+
+## 52) 10 MB limit planning handoff (direct Backblaze architecture retained)
+- The user asked for the easiest path to move from 5 MB to 10 MB while staying close to the original architecture. The chosen direction is to keep direct browser-to-Backblaze uploads and raise app-enforced limits to 10 MB, without introducing a server-side upload gateway.
+- Planning scope captured for implementation:
+  - Upload flow: update `ReceiptFish/Application/Uploads/UploadsService.cs` max size and `ReceiptFish/Controllers/UploadsController.cs` DTO range validation to 10 MB.
+  - Edited-image flow: update `ReceiptFish/Application/SearchEdit/SearchEditService.cs` max size and `ReceiptFish/Controllers/SearchEditController.cs` DTO range validation to 10 MB.
+  - Blazor UX guard: add early user-facing size rejection in `ReceiptFish/Components/Pages/DashboardUpload.razor` / `DashboardUpload.razor.js` for files over 10 MB (convenience only; not a security boundary).
+  - Tests: update upload/search-edit service/controller tests for 10 MB boundary behavior (10 MB accepted, 10 MB + 1 rejected).
+  - Planning docs: add a dedicated 10 MB upload plan markdown file and align `Planning/Initial-plan.md` + `Planning/Page-Implementation-Plan.md` wording to 10 MB while preserving the direct-upload decision.
+- Explicit architecture/risk note for handoff: this remains app-level enforcement with direct signed PUT uploads. Storage-side pre-rejection before upload is still not guaranteed/proven.
+- No 10 MB code/test limit changes were applied in this logging handoff step; this section records the implementation strategy for a fresh context.
+
+### Resume point (new context)
+- Start implementation of the 10 MB plan from the files listed above, then validate with targeted tests, full solution build, and read-only `--check-storage` preflight.
+- Keep direct browser-to-Backblaze upload architecture unchanged.
+- Do not perform remote database changes or deployment actions without explicit target verification and authorization.
+- Stripe remains separate future work: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
+## 53) 10 MB application-limit implementation and pause
+- Updated normal-upload and edited-image service and DTO size limits to 10 MiB (10,485,760 bytes), with a dashboard early size message and an aligned edited-image stream cap. The normal verified upload continues to transfer directly from the browser to Backblaze.
+- Added service and DTO boundary tests and `Planning/10-MB-Upload-Plan.md`; aligned current planning and deployment guidance. The solution build succeeded after resolving a component name collision, and all 34 targeted upload/search-edit service and controller tests passed. The dashboard size guard has not been browser-tested.
+- The read-only `--check-storage` preflight invocation was canceled by the terminal tool without returning results; its outcome is unconfirmed. No live PUT or remote database change was initiated during this implementation session.
+- The older edited-image flow still does not transfer or verify file bytes and must not be treated as a completed verified upload. Direct signed PUT enforcement of the 10 MiB storage-boundary limit remains unproven, so the upload flow is not production-ready.
+- The existing signed-length probe's oversized case is 5 MiB plus one byte and no longer exceeds the new limit. Its expected object shape also supports recovery, so it was left unchanged. Do not use it to establish the 10 MiB boundary; redesign it with recovery-manifest compatibility and offline safety tests before seeking authorization for any live writes or cleanup.
+- Resume point: rerun the read-only `--check-storage` preflight and record its result; browser-test the 10 MiB dashboard guard without live writes. Next, pursue storage-side enforcement and coordinated cleanup without changing the direct-upload architecture. Reconfirm the isolated bucket and obtain explicit authorization before live writes, exact-version cleanup, remote database changes, or deployment. Later Stripe work should use test-mode credentials and Stripe CLI forwarding/replay for signature and idempotency tests.

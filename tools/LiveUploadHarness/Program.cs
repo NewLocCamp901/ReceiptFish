@@ -137,18 +137,21 @@ try
         await storage.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = $"receiptfish-preflight-{runId}", MaxKeys = 1 });
         phase = "storage CORS preflight";
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        using var request = new HttpRequestMessage(HttpMethod.Options,
-            new Uri($"{options.ServiceUrl.Trim().TrimEnd('/')}/{Uri.EscapeDataString(bucket)}/cors-{runId}"));
-        request.Headers.TryAddWithoutValidation("Origin", "https://localhost:7285");
-        request.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "PUT");
-        request.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", "content-type");
-        using var response = await client.SendAsync(request);
-        if (!response.IsSuccessStatusCode ||
-            !response.Headers.TryGetValues("Access-Control-Allow-Origin", out var origins) || !origins.Contains("https://localhost:7285") ||
-            !response.Headers.TryGetValues("Access-Control-Allow-Methods", out var methods) || !methods.Any(x => x.Split(',').Any(y => y.Trim().Equals("PUT", StringComparison.OrdinalIgnoreCase))) ||
-            !response.Headers.TryGetValues("Access-Control-Allow-Headers", out var headers) || !headers.Any(x => x.Split(',').Any(y => y.Trim().Equals("content-type", StringComparison.OrdinalIgnoreCase))))
-            throw new InvalidOperationException("Storage CORS preflight failed.");
-        Console.WriteLine("Version listing and browser CORS preflights passed.");
+        foreach (var origin in new[] { "http://localhost:5175", "https://localhost:7285" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Options,
+                new Uri($"{options.ServiceUrl.Trim().TrimEnd('/')}/{Uri.EscapeDataString(bucket)}/cors-{runId}"));
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+            request.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "PUT");
+            request.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", "content-type");
+            using var response = await client.SendAsync(request);
+            if (!response.IsSuccessStatusCode ||
+                !response.Headers.TryGetValues("Access-Control-Allow-Origin", out var origins) || !origins.Contains(origin) ||
+                !response.Headers.TryGetValues("Access-Control-Allow-Methods", out var methods) || !methods.Any(x => x.Split(',').Any(y => y.Trim().Equals("PUT", StringComparison.OrdinalIgnoreCase))) ||
+                !response.Headers.TryGetValues("Access-Control-Allow-Headers", out var headers) || !headers.Any(x => x.Split(',').Any(y => y.Trim().Equals("content-type", StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidOperationException("Storage CORS preflight failed.");
+        }
+        Console.WriteLine("Version listing and browser CORS preflights passed for both local origins.");
     }
     if (storageCheck)
     {

@@ -7,7 +7,7 @@ namespace ReceiptFish.Web.Application.Uploads;
 
 public sealed class UploadsService(IApplicationDbContext dbContext, IVerifiedFileStorageService fileStorageService) : IUploadsService
 {
-    public const long MaxFileSizeBytes = 5 * 1024 * 1024;
+    public const int MaxFileSizeBytes = 10 * 1024 * 1024;
 
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -182,7 +182,7 @@ public sealed class UploadsService(IApplicationDbContext dbContext, IVerifiedFil
 
         if (fileSizeBytes <= 0 || fileSizeBytes > MaxFileSizeBytes)
         {
-            throw new ArgumentException("File size must be greater than zero and no more than 5 MB.", nameof(fileSizeBytes));
+            throw new ArgumentException("File size must be greater than zero and no more than 10 MB.", nameof(fileSizeBytes));
         }
     }
 

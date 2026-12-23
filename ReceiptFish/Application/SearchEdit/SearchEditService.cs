@@ -8,7 +8,7 @@ namespace ReceiptFish.Web.Application.SearchEdit;
 
 public sealed class SearchEditService(IApplicationDbContext dbContext, IFileStorageService fileStorageService) : ISearchEditService
 {
-    private const long MaxFileSizeBytes = 5 * 1024 * 1024;
+    private const long MaxFileSizeBytes = UploadsService.MaxFileSizeBytes;
 
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -242,7 +242,7 @@ public sealed class SearchEditService(IApplicationDbContext dbContext, IFileStor
 
         if (fileSizeBytes <= 0 || fileSizeBytes > MaxFileSizeBytes)
         {
-            throw new ArgumentException("File size must be greater than zero and no more than 5 MB.", nameof(fileSizeBytes));
+            throw new ArgumentException("File size must be greater than zero and no more than 10 MB.", nameof(fileSizeBytes));
         }
     }
 

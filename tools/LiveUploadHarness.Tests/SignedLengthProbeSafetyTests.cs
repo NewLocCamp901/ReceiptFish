@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Amazon.S3;
 using Amazon.S3.Model;
 using ReceiptFish.LiveUploadHarness;
@@ -62,17 +63,43 @@ public sealed class SignedLengthProbeSafetyTests
     }
 
     [Fact]
-    public void ProbeObjects_AreRunScopedAndHaveDistinctBoundedCases()
+    public void ProbeObjects_AreRunScopedVersionedAndHaveExpectedSizes()
     {
         const string runId = "0123456789abcdef0123456789abcdef";
         var objects = SignedLengthProbe.CreateObjects(runId);
+        var legacyObjects = SignedLengthProbe.CreateObjects(runId, SignedLengthProbe.LegacyProbeVersion);
 
         Assert.Equal(3, objects.Select(x => x.Key).Distinct().Count());
         Assert.All(objects, x => Assert.StartsWith($"receiptfish-size-probe/{runId}/", x.Key));
-        Assert.Equal(new[] { 1024, 2048, 5 * 1024 * 1024 + 1 }, objects.Select(x => x.Size));
-        Assert.All(objects, x => Assert.Equal(x.Size, SignedLengthProbe.TestBytes(runId, x).Length));
+        Assert.Equal(new[] { 1024, 2048, SignedLengthProbe.CurrentOversizedLength }, objects.Select(x => x.Size));
+        Assert.All(objects, x => Assert.Equal(SignedLengthProbe.CurrentProbeVersion, x.ProbeVersion));
+        Assert.Equal(new[] { 1024, 2048, 5 * 1024 * 1024 + 1 }, legacyObjects.Select(x => x.Size));
+        Assert.All(legacyObjects, x => Assert.Equal(SignedLengthProbe.LegacyProbeVersion, x.ProbeVersion));
+        Assert.All(objects.Concat(legacyObjects), x => Assert.Equal(x.Size, SignedLengthProbe.TestBytes(runId, x).Length));
+        Assert.True(SignedLengthProbe.IsKnownObjectSet(runId, objects));
+        Assert.True(SignedLengthProbe.IsKnownObjectSet(runId, legacyObjects));
+        Assert.False(SignedLengthProbe.IsKnownObjectSet(runId, [.. objects.Take(2), objects[2] with { Size = objects[2].Size - 1 }]));
         Assert.Throws<ArgumentException>(() => SignedLengthProbe.CreateObjects("invalid"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SignedLengthProbe.CreateObjects(runId, 99));
         Assert.Throws<InvalidOperationException>(() => SignedLengthProbe.TestBytes(runId, objects[0] with { Key = "unrelated" }));
+    }
+
+    [Fact]
+    public void LegacyObjectJsonWithoutProbeVersionDefaultsToLegacyLayout()
+    {
+        const string runId = "0123456789abcdef0123456789abcdef";
+        var json = $$"""
+            [
+              { "Key": "receiptfish-size-probe/{{runId}}/matching", "Size": 1024, "CaseNumber": 0 },
+              { "Key": "receiptfish-size-probe/{{runId}}/mismatched", "Size": 2048, "CaseNumber": 1 },
+              { "Key": "receiptfish-size-probe/{{runId}}/oversized", "Size": 5242881, "CaseNumber": 2 }
+            ]
+            """;
+
+        var objects = JsonSerializer.Deserialize<SignedLengthProbeObject[]>(json)!;
+
+        Assert.All(objects, x => Assert.Equal(SignedLengthProbe.LegacyProbeVersion, x.ProbeVersion));
+        Assert.True(SignedLengthProbe.IsKnownObjectSet(runId, objects));
     }
 
     [Fact]

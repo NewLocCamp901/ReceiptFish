@@ -15,18 +15,26 @@ public static class SignedLengthProbeRecovery
         if (!RecoveryValidation.IsRunId(runId) || manifest is null || manifest.RunId != runId ||
             string.IsNullOrWhiteSpace(bucket) || manifest.Bucket != bucket ||
             string.IsNullOrWhiteSpace(serviceUrl) || manifest.ServiceUrl != serviceUrl.Trim() ||
-            manifest.Objects is null || !manifest.Objects.SequenceEqual(SignedLengthProbe.CreateObjects(runId)) ||
-            manifest.ExpiresUtc == default)
+            !SignedLengthProbe.IsKnownObjectSet(runId, manifest.Objects) || manifest.ExpiresUtc == default)
             throw new InvalidOperationException("The recovery manifest does not match the test run and configured storage.");
         if (!inspectOnly && manifest.ExpiresUtc.AddMinutes(5) > now)
             throw new InvalidOperationException("The signed URL expiry and recovery grace period have not elapsed.");
     }
 
-    public static async Task<string?[]> InspectAsync(IAmazonS3 storage, string bucket, string runId, CancellationToken cancellationToken = default)
+    public static Task<string?[]> InspectAsync(IAmazonS3 storage, string bucket, string runId, CancellationToken cancellationToken = default) =>
+        InspectAsync(storage, bucket, runId, SignedLengthProbe.CreateObjects(runId), cancellationToken);
+
+    public static async Task<string?[]> InspectAsync(
+        IAmazonS3 storage,
+        string bucket,
+        string runId,
+        IReadOnlyList<SignedLengthProbeObject> objects,
+        CancellationToken cancellationToken = default)
     {
-        var objects = SignedLengthProbe.CreateObjects(runId);
-        var versions = new string?[objects.Length];
-        for (var i = 0; i < objects.Length; i++)
+        if (!SignedLengthProbe.IsKnownObjectSet(runId, objects))
+            throw new InvalidOperationException("The probe object set is not recognized.");
+        var versions = new string?[objects.Count];
+        for (var i = 0; i < objects.Count; i++)
         {
             var item = objects[i];
             var response = await storage.ListVersionsAsync(new ListVersionsRequest { BucketName = bucket, Prefix = item.Key }, cancellationToken);
@@ -39,11 +47,26 @@ public static class SignedLengthProbeRecovery
         return versions;
     }
 
-    public static async Task DeleteInspectedAsync(IAmazonS3 storage, string bucket, string runId, string?[] versions, CancellationToken cancellationToken = default)
+    public static Task DeleteInspectedAsync(
+        IAmazonS3 storage,
+        string bucket,
+        string runId,
+        string?[] versions,
+        CancellationToken cancellationToken = default) =>
+        DeleteInspectedAsync(storage, bucket, runId, versions, SignedLengthProbe.CreateObjects(runId), cancellationToken);
+
+    public static async Task DeleteInspectedAsync(
+        IAmazonS3 storage,
+        string bucket,
+        string runId,
+        string?[] versions,
+        IReadOnlyList<SignedLengthProbeObject> objects,
+        CancellationToken cancellationToken = default)
     {
-        var objects = SignedLengthProbe.CreateObjects(runId);
-        if (versions.Length != objects.Length) throw new InvalidOperationException("The inspected versions are incomplete.");
-        for (var i = 0; i < objects.Length; i++)
+        if (!SignedLengthProbe.IsKnownObjectSet(runId, objects))
+            throw new InvalidOperationException("The probe object set is not recognized.");
+        if (versions.Length != objects.Count) throw new InvalidOperationException("The inspected versions are incomplete.");
+        for (var i = 0; i < objects.Count; i++)
         {
             var item = objects[i];
             if (versions[i] is null)
@@ -74,7 +97,7 @@ public static class SignedLengthProbeRecovery
             Validate(manifest, runId, options.BucketName, options.ServiceUrl, DateTimeOffset.UtcNow, inspectOnly);
             using var storage = BackblazeClientFactory.Create(Options.Create(options));
             phase = "read-only exact-key verification";
-            var versions = await InspectAsync(storage, options.BucketName, runId);
+            var versions = await InspectAsync(storage, options.BucketName, runId, manifest!.Objects);
             Console.WriteLine($"Verified {versions.Count(x => x is not null)} matching test object version(s); other test keys are absent.");
             if (inspectOnly)
             {
@@ -82,7 +105,7 @@ public static class SignedLengthProbeRecovery
                 return 0;
             }
             phase = "exact-version cleanup";
-            await DeleteInspectedAsync(storage, options.BucketName, runId, versions);
+            await DeleteInspectedAsync(storage, options.BucketName, runId, versions, manifest!.Objects);
             File.Delete(manifestPath);
             Console.WriteLine("Verified test versions were deleted and their absence confirmed; the recovery manifest was removed.");
             return 0;

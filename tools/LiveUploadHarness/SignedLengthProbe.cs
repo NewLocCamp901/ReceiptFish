@@ -12,7 +12,10 @@ using ReceiptFish.Web.Infrastructure.Storage;
 
 namespace ReceiptFish.LiveUploadHarness;
 
-public sealed record SignedLengthProbeObject(string Key, int Size, int CaseNumber);
+public sealed record SignedLengthProbeObject(string Key, int Size, int CaseNumber)
+{
+    public int ProbeVersion { get; init; } = SignedLengthProbe.LegacyProbeVersion;
+}
 public sealed record SignedLengthProbeManifest(string RunId, string Bucket, string ServiceUrl, DateTimeOffset ExpiresUtc, SignedLengthProbeObject[] Objects);
 public sealed record SignedLengthProbeResponse(int Status, string? Code);
 public sealed class SignedLengthResponseReadException(int status) : Exception("The probe response body could not be read.")
@@ -22,19 +25,38 @@ public sealed class SignedLengthResponseReadException(int status) : Exception("T
 
 public static class SignedLengthProbe
 {
+    public const int LegacyProbeVersion = 1;
+    public const int CurrentProbeVersion = 2;
     public const int SignedLength = 1024;
-    private const int OversizedLength = 5 * 1024 * 1024 + 1;
+    private const int LegacyOversizedLength = 5 * 1024 * 1024 + 1;
+    public const int CurrentOversizedLength = 10 * 1024 * 1024 + 1;
 
-    public static SignedLengthProbeObject[] CreateObjects(string runId)
+    public static SignedLengthProbeObject[] CreateObjects(string runId) => CreateObjects(runId, CurrentProbeVersion);
+
+    public static SignedLengthProbeObject[] CreateObjects(string runId, int probeVersion)
     {
         if (!RecoveryValidation.IsRunId(runId)) throw new ArgumentException("Invalid test run ID.", nameof(runId));
+        var oversizedLength = probeVersion switch
+        {
+            LegacyProbeVersion => LegacyOversizedLength,
+            CurrentProbeVersion => CurrentOversizedLength,
+            _ => throw new ArgumentOutOfRangeException(nameof(probeVersion))
+        };
         var prefix = $"receiptfish-size-probe/{runId}/";
-        return [new(prefix + "matching", SignedLength, 0), new(prefix + "mismatched", 2048, 1), new(prefix + "oversized", OversizedLength, 2)];
+        return [
+            new SignedLengthProbeObject(prefix + "matching", SignedLength, 0) { ProbeVersion = probeVersion },
+            new SignedLengthProbeObject(prefix + "mismatched", 2048, 1) { ProbeVersion = probeVersion },
+            new SignedLengthProbeObject(prefix + "oversized", oversizedLength, 2) { ProbeVersion = probeVersion }
+        ];
     }
+
+    public static bool IsKnownObjectSet(string runId, IReadOnlyList<SignedLengthProbeObject>? objects) =>
+        objects is not null && (objects.SequenceEqual(CreateObjects(runId, LegacyProbeVersion)) ||
+            objects.SequenceEqual(CreateObjects(runId, CurrentProbeVersion)));
 
     public static byte[] TestBytes(string runId, SignedLengthProbeObject item)
     {
-        var expected = CreateObjects(runId).SingleOrDefault(x => x == item)
+        var expected = CreateObjects(runId, item.ProbeVersion).SingleOrDefault(x => x == item)
             ?? throw new InvalidOperationException("Unexpected probe object.");
         var seed = Encoding.ASCII.GetBytes($"{runId}:{expected.CaseNumber}:");
         var bytes = new byte[expected.Size];
@@ -60,9 +82,12 @@ public static class SignedLengthProbe
     }
 
     public static async Task<bool[]> CleanupAsync(IAmazonS3 storage, string bucket, string runId, CancellationToken cancellationToken = default)
+        => await CleanupAsync(storage, bucket, runId, CurrentProbeVersion, cancellationToken);
+
+    public static async Task<bool[]> CleanupAsync(IAmazonS3 storage, string bucket, string runId, int probeVersion, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(bucket)) throw new ArgumentException("A bucket is required.", nameof(bucket));
-        var objects = CreateObjects(runId);
+        var objects = CreateObjects(runId, probeVersion);
         var present = new bool[objects.Length];
         for (var i = 0; i < objects.Length; i++)
         {

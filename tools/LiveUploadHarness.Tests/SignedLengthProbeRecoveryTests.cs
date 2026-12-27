@@ -26,6 +26,14 @@ public sealed class SignedLengthProbeRecoveryTests
     }
 
     [Fact]
+    public void Validate_AcceptsLegacyManifestLayout()
+    {
+        var manifest = Manifest() with { Objects = SignedLengthProbe.CreateObjects(RunId, SignedLengthProbe.LegacyProbeVersion) };
+
+        SignedLengthProbeRecovery.Validate(manifest, RunId, "bucket", "https://example.test", Now, false);
+    }
+
+    [Fact]
     public async Task InspectionIsReadOnlyAndRecoveryDeletesOnlyVerifiedVersion()
     {
         var item = SignedLengthProbe.CreateObjects(RunId)[0];
@@ -46,6 +54,38 @@ public sealed class SignedLengthProbeRecoveryTests
         await SignedLengthProbeRecovery.DeleteInspectedAsync(client, "bucket", RunId, versions);
         Assert.Equal(item.Key, fake.Deleted?.Key);
         Assert.Equal("version", fake.Deleted?.VersionId);
+    }
+
+    [Fact]
+    public async Task LegacyInspectionAndRecoveryUseTheManifestPayloadShape()
+    {
+        var objects = SignedLengthProbe.CreateObjects(RunId, SignedLengthProbe.LegacyProbeVersion);
+        var item = objects[2];
+        var client = DispatchProxy.Create<IAmazonS3, OwnedObjectCleanerTests.S3Proxy>();
+        var fake = (OwnedObjectCleanerTests.S3Proxy)client;
+        fake.Bytes = SignedLengthProbe.TestBytes(RunId, item);
+        var found = new ListVersionsResponse { Versions = [new S3ObjectVersion { Key = item.Key, VersionId = "legacy-version" }] };
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(found);
+        fake.Lists.Enqueue(found);
+
+        var versions = await SignedLengthProbeRecovery.InspectAsync(client, "bucket", RunId, objects);
+
+        Assert.Equal(new string?[] { null, null, "legacy-version" }, versions);
+        Assert.Equal(item.Size, fake.Bytes.Length);
+        Assert.Null(fake.Deleted);
+
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        fake.Lists.Enqueue(found);
+        fake.Lists.Enqueue(new ListVersionsResponse());
+        await SignedLengthProbeRecovery.DeleteInspectedAsync(client, "bucket", RunId, versions, objects);
+
+        Assert.Equal(item.Key, fake.Deleted?.Key);
+        Assert.Equal("legacy-version", fake.Deleted?.VersionId);
     }
 
     [Fact]

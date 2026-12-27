@@ -725,6 +725,18 @@ Implemented inbound processing visibility in the dashboard:
 - Next step: before running `--probe-signed-length`, reconfirm the effective bucket is the authorized isolated test bucket and obtain explicit authorization for live probe writes and exact-version cleanup. Do not interpret offline results as proof of Backblaze size enforcement.
 - Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
 
+## 58) Signed-length probe preparation checkpoint (offline readiness)
+- Completed offline readiness checks with no external storage access:
+  - `dotnet test .\tools\LiveUploadHarness.Tests\LiveUploadHarness.Tests.csproj` passed (57/57).
+  - `dotnet run --project .\tools\LiveUploadHarness\LiveUploadHarness.csproj -- --check-size-probe-browser` passed.
+  - `dotnet run --project .\tools\LiveUploadHarness\LiveUploadHarness.csproj -- --check-size-probe-transport` passed.
+- Updated `Planning/Backblaze-Verification-Checklist.md` with explicit Go/No-Go authorization gate language and staged live command status (`prepared, not executed`).
+- The live command remains staged only:
+  - `dotnet run --project .\tools\LiveUploadHarness\LiveUploadHarness.csproj -- --probe-signed-length`
+- No live probe run, Backblaze write/delete, remote database change, or deployment action was performed in this checkpoint.
+- Next step strategy: obtain explicit authorization only after effective isolated-bucket verification is satisfied; then execute one live probe run with manifest-preserving stop rules if execution or cleanup certainty is in doubt.
+- Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
 ## 56) Session pause and next-session handoff
 - The user will resume tomorrow. Work is paused; no live signed-length probe, Backblaze write/delete, remote database change, or deployment is currently authorized for the updated 10 MiB probe.
 - Completed this session: probe now defines a 10 MiB + 1 byte oversized case; older manifests without version metadata remain recoverable using their legacy 5 MiB + 1 byte layout; recovery stays restricted to exact known manifests, keys, versions, and deterministic test bytes. README and prior progress sections updated.
@@ -732,3 +744,21 @@ Implemented inbound processing visibility in the dashboard:
 - Tomorrow's first step: privately inspect the effective `Backblaze:BucketName`, endpoint, and region after configuration precedence (appsettings, Development appsettings, User Secrets, then environment variables), and compare them to the intended isolated test bucket in Backblaze. Do not share application keys or other credentials. The earlier `--check-storage` result passed but does not itself prove the bucket is isolated.
 - Only after that verification, explicitly authorize one `--probe-signed-length` live run and cleanup limited to exact verified versions created by that run. Preserve any recovery manifest and stop for inspection if the probe is interrupted or cleanup is uncertain. Storage-side 10 MiB enforcement remains unproven until a live result is confirmed.
 - Later Stripe local testing strategy: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency testing.
+
+## 57) Backblaze verification checkpoint (pre-probe, no live writes)
+- Reviewed Backblaze configuration precedence sources in Development context: `appsettings.json`, `appsettings.Development.json`, launch profiles, User Secrets path for the web project `UserSecretsId`, and current process environment variable keys.
+- In this shell/runtime context, effective non-secret Backblaze fields (`BucketName`, `ServiceUrl`, `Region`) resolved empty, so isolated-bucket verification is currently **not satisfied**.
+- Executed read-only `--check-storage`; it failed during configuration with a sanitized `InvalidOperationException`. No storage object/version write or delete was attempted, and no database mutation was performed.
+- Added `Planning/Backblaze-Verification-Checklist.md` to track non-secret verification, authorization gate text, and staged command status without recording credentials or signed URLs.
+- Explicit status: no live `--probe-signed-length` run was executed in this checkpoint.
+- Next step strategy: resolve active Development Backblaze configuration sourcing so effective non-secret fields are populated, then rerun `--check-storage` and reconfirm isolated-bucket match before any live probe authorization.
+- Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
+## 58) User-secrets mismatch diagnosis logged for follow-up session
+- Confirmed `ReceiptFish/ReceiptFish.csproj` uses `UserSecretsId` `a6247c33-eadd-445b-924e-81b0a8333c5f`, and that secrets file currently exists but is empty (`{}`).
+- Found a different local User Secrets folder (`8c0601ad-2c61-47eb-97dd-555bd487ad99`) containing unrelated connection string data, indicating prior secret writes targeted a different project identity/context.
+- Diagnosis recorded: the missing Backblaze values are most likely due to setting secrets against the wrong project/secret ID (for example by running `dotnet user-secrets` without `--project` or from a different startup directory/project).
+- No credentials were copied into planning docs; no live Backblaze write/delete, remote database change, or deployment action was performed in this logging step.
+- Resume point: repopulate Backblaze secrets against `ReceiptFish/ReceiptFish.csproj` with explicit `--project`, then verify key presence by name only and rerun read-only `--check-storage`.
+- Next step strategy: once `--check-storage` passes, privately validate effective `BucketName`/`ServiceUrl`/`Region` against the intended isolated test bucket, then obtain explicit authorization before one `--probe-signed-length` live run with manifest-preserving stop rules.
+- Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.

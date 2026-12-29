@@ -1,9 +1,19 @@
+using System.Text.RegularExpressions;
 using Amazon.S3.Model;
 
 namespace ReceiptFish.LiveUploadHarness;
 
 public static class SignedLengthProbeSafety
 {
+    public static string DescribePlaywrightFailure(string message)
+    {
+        var networkError = Regex.Match(message, @"\bnet::ERR_[A-Z0-9_]+\b", RegexOptions.CultureInvariant);
+        if (networkError.Success) return $"PlaywrightException, {networkError.Value}";
+        if (message.Contains("Failed to fetch", StringComparison.OrdinalIgnoreCase))
+            return "PlaywrightException, browser fetch rejected";
+        return "PlaywrightException";
+    }
+
     public static string? SelectVersion(ListVersionsResponse response, string key)
     {
         if (string.IsNullOrWhiteSpace(key) || response.IsTruncated == true)

@@ -325,6 +325,7 @@ public static class SignedLengthProbe
             {
                 SignedLengthResponseReadException responseError => $"response body interrupted after {DescribeOutcome(new(responseError.Status, null))}",
                 HttpRequestException requestError => $"{ex.GetType().Name}, {requestError.HttpRequestError}",
+                PlaywrightException playwrightError => SignedLengthProbeSafety.DescribePlaywrightFailure(playwrightError.Message),
                 _ => ex.GetType().Name
             };
             Console.WriteLine($"Probe stopped during {phase} ({classification}); response details and signed URLs are suppressed.");

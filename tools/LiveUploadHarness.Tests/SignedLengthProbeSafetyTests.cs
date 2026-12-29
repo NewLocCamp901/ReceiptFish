@@ -111,6 +111,19 @@ public sealed class SignedLengthProbeSafetyTests
         Assert.Throws<InvalidOperationException>(() => SignedLengthProbe.ValidateSignedUrl("https://example.test/key?X-Amz-SignedHeaders=content-length&X-Amz-SignedHeaders=host"));
     }
 
+    [Theory]
+    [InlineData("Page.EvaluateAsync: TypeError: Failed to fetch at https://example.test/path?X-Amz-Signature=secret", "PlaywrightException, browser fetch rejected")]
+    [InlineData("Page.EvaluateAsync: net::ERR_ABORTED at https://example.test/path?X-Amz-Signature=secret", "PlaywrightException, net::ERR_ABORTED")]
+    [InlineData("Page.EvaluateAsync: failure at https://example.test/path?X-Amz-Signature=secret", "PlaywrightException")]
+    public void DescribePlaywrightFailure_ReturnsOnlySafeClassification(string message, string expected)
+    {
+        var classification = SignedLengthProbeSafety.DescribePlaywrightFailure(message);
+
+        Assert.Equal(expected, classification);
+        Assert.DoesNotContain("example.test", classification);
+        Assert.DoesNotContain("secret", classification);
+    }
+
     [Fact]
     public async Task Cleanup_DeletesOnlyTheMatchingTestVersion()
     {

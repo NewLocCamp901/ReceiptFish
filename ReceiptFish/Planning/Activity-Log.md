@@ -762,3 +762,29 @@ Implemented inbound processing visibility in the dashboard:
 - Resume point: repopulate Backblaze secrets against `ReceiptFish/ReceiptFish.csproj` with explicit `--project`, then verify key presence by name only and rerun read-only `--check-storage`.
 - Next step strategy: once `--check-storage` passes, privately validate effective `BucketName`/`ServiceUrl`/`Region` against the intended isolated test bucket, then obtain explicit authorization before one `--probe-signed-length` live run with manifest-preserving stop rules.
 - Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
+## 59) Development Backblaze read-only preflight rerun
+- The user clarified that the Backblaze User Secrets are present; the earlier empty-secrets diagnosis is stale and secrets were not changed during this step.
+- Ran `dotnet run --project .\\tools\\LiveUploadHarness\\LiveUploadHarness.csproj -- --check-storage` from the solution directory. Effective configuration loaded successfully; signed version listing and CORS preflights passed for both local origins.
+- The harness reported that no database or object was created. No live upload, write, delete, deployment, or remote database change was performed. No credential or signed URL was displayed or recorded.
+- This confirms preflight connectivity/configuration but does not prove the configured bucket is the intended isolated test bucket.
+- Resume point: privately compare the effective non-secret `BucketName`, `ServiceUrl`, and `Region` against the intended isolated test bucket. Do not run `--probe-signed-length` until that match is verified and the user explicitly authorizes the one live probe and its exact-version cleanup.
+- The harness build emitted existing warning BL0008 in `ReceiptFish/Components/Pages/Login.razor(43,24)`; unrelated to this preflight and not changed.
+- Later Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
+## 60) Authorized signed-length probe interrupted; exact-version recovery completed
+- The user explicitly authorized one `--probe-signed-length` run against the confirmed isolated test bucket, with cleanup limited to exact verified versions from that run.
+- Confirmed the harness HTTPS port was free, then ran the probe once. It stopped during upload case 1 with `PlaywrightException`; the harness preserved its recovery manifest and did not complete cleanup. No response details or signed URLs were recorded.
+- Confirmed no headless Edge process remained. Read-only manifest inspection verified one matching test-object version; the other two known probe keys were absent.
+- After the manifest expiry plus the harness's five-minute grace period, ran only `--recover-size-probe`. It revalidated the manifest and exact bytes, deleted the one matching version, confirmed all probe keys absent, and removed the manifest. No unrelated objects were touched; this probe used no database.
+- Result: the live probe was interrupted and is **inconclusive**. Storage-side 10 MiB enforcement remains unproven. Do not retry unless separately authorized; investigate the Playwright failure before another live run.
+- Resume point: inspect the Playwright failure path and improve offline diagnostics without contacting Backblaze; require fresh explicit authorization before any further live probe or storage write.
+- Later Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.
+
+## 61) Offline Playwright failure investigation
+- Traced the failure path: `UploadAsync` awaits the browser `fetch` via `IPage.EvaluateAsync`; a rejected browser fetch surfaces as `PlaywrightException`. The original top-level catch logged only the exception type, so the exact browser/network reason from the completed run cannot be recovered.
+- Re-ran offline validation only: `LiveUploadHarness.Tests` passed 60/60; `--check-size-probe-browser` passed with intercepted requests and no external storage access; `--check-size-probe-transport` passed on loopback (expected 403 signature mismatch and connection abort).
+- Added safe diagnostics: the harness now emits only a recognized Chromium `net::ERR_*` token, a generic browser-fetch-rejected classification, or `PlaywrightException`. It does not emit raw exception messages, URLs, signed query data, or provider response bodies. Added tests for classification and redaction.
+- Finding: no offline test reproduces a live Backblaze browser fetch failure because the browser test intercepts all requests. The original cause remains unknown; offline success does not prove live CORS/provider/network behavior.
+- Resume point: do not run another live probe without fresh explicit authorization. If a new run is later authorized, use the sanitized diagnostic result to guide investigation and continue the existing manifest-preserving recovery rules.
+- Later Stripe local testing strategy remains separate: use test-mode credentials and Stripe CLI forwarding/replay for webhook signature and idempotency tests.

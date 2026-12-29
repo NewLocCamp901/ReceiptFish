@@ -29,9 +29,17 @@ GO only if the effective Development `Backblaze:BucketName`, `Backblaze:ServiceU
 
 Cleanup scope is limited to exact versions created by that single run and validated by manifest/key/version/bytes ownership checks. If probe execution is interrupted, browser shutdown is uncertain, or cleanup confidence is not absolute, switch to NO-GO: preserve the recovery manifest and stop for inspection before any deletion.
 
+## Latest Read-only Checkpoint
+
+- The user conditionally authorized isolated-bucket verification followed by one live signed-length probe and exact-version cleanup. That run has not been executed.
+- Implemented and tested sanitized per-origin CORS diagnostics. The latest `--check-storage` loaded configuration and completed the version-list request, then received HTTP 403 for both `http://localhost:5175` and `https://localhost:7285`. Each response lacked `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, and `Access-Control-Allow-Headers`; preflight correctly stopped with sanitized `InvalidOperationException`.
+- Validation: solution build passed and 77/77 standalone harness tests passed, including offline request-shape, header-validation, redaction, unread response-body, and transport/cancellation cases. No storage write/delete or database change was performed.
+- Status: **NO-GO**. Privately review the intended bucket's CORS rules for both exact origins, PUT, and content-type, and check local filtering/security logs without disabling protections or changing provider configuration automatically. The 403 source and antivirus involvement remain unknown. Rerun the read-only preflight after resolving the denial, then privately verify the effective bucket, endpoint, and region against the intended isolated test bucket before using the conditional authorization.
+- No credentials, signed URLs, raw provider values, or effective target values were recorded. Response bodies were not read. No new recovery manifest was created.
+
 ## Probe Command Status
 
-Status: **Executed once on 2026-12-28; interrupted during upload case 1; guarded exact-version cleanup completed. Do not rerun without fresh explicit authorization.**
+Status: **Previous run on 2026-12-28 was interrupted during upload case 1; guarded exact-version cleanup completed. A newly conditionally authorized run remains unexecuted because the read-only CORS gate failed and isolated-target verification is incomplete.**
 
 ```powershell
 dotnet run --project .\tools\LiveUploadHarness\LiveUploadHarness.csproj -- --probe-signed-length
